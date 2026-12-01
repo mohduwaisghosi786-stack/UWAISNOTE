@@ -121,9 +121,14 @@ function createDefaultState() {
     tabs: [first],
     activeTabId: first.id,
     settings: {
-      fontSize: 13,
+      fontSize: 13.5,
       wordWrap: false,
-      quickCopy: false
+      quickCopy: false,
+      bgOpacity: 0.30,
+      cardX: -1,
+      cardY: -1,
+      cardWidth: 540,
+      cardHeight: 450
     }
   }
 }
@@ -160,13 +165,32 @@ function normalizeState(raw) {
   var fontSize = Number(s.fontSize)
   if (!isFinite(fontSize) || fontSize < 10 || fontSize > 24) fontSize = def.settings.fontSize
 
+  var bgOpacity = Number(s.bgOpacity)
+  if (!isFinite(bgOpacity) || bgOpacity < 0.15 || bgOpacity > 0.95) bgOpacity = def.settings.bgOpacity
+
+  var cardWidth = Number(s.cardWidth)
+  if (!isFinite(cardWidth) || cardWidth < 360 || cardWidth > 1400) cardWidth = def.settings.cardWidth
+
+  var cardHeight = Number(s.cardHeight)
+  if (!isFinite(cardHeight) || cardHeight < 280 || cardHeight > 1100) cardHeight = def.settings.cardHeight
+
+  var cardX = Number(s.cardX)
+  var cardY = Number(s.cardY)
+  if (!isFinite(cardX)) cardX = -1
+  if (!isFinite(cardY)) cardY = -1
+
   return {
     tabs: tabs,
     activeTabId: found ? activeId : tabs[0].id,
     settings: {
       fontSize: fontSize,
       wordWrap: Boolean(s.wordWrap),
-      quickCopy: Boolean(s.quickCopy)
+      quickCopy: Boolean(s.quickCopy),
+      bgOpacity: bgOpacity,
+      cardX: cardX,
+      cardY: cardY,
+      cardWidth: cardWidth,
+      cardHeight: cardHeight
     }
   }
 }

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>UWAISNOTE — Native Omarchy Quattro Overlay Notepad Plugin</title>
-  <meta name="description" content="Official-style Omarchy Quattro shell plugin (QML / QtQuick / Quickshell) with top-bar icon, conflict-free SUPER+N hotkey, Windows-style line-margin selection, and auto-hide overlay." />
+  <title>UWAISNOTE — Translucent Always-On-Top Omarchy Notepad Plugin</title>
+  <meta name="description" content="Native Omarchy Quattro Shell plugin (QML/Quickshell): translucent frosted-glass overlay notepad, click-through outside window, SUPER+N toggle, Wayland Drag-and-Drop to browsers, and color-coded animations." />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -25,76 +25,76 @@
 
     <div class="container hero-grid">
       <div class="hero-copy">
-        <span class="pill">OMARCHY QUATTRO PLUGIN · QML / QUICKSHELL</span>
-        <h1>Windows Notepad Speed, Built Right Into Omarchy.</h1>
+        <span class="pill">OMARCHY QUATTRO PLUGIN · TRANSLUCENT LAYER-SHELL</span>
+        <h1>Always-On-Top Frosted Notepad, Built Into Omarchy.</h1>
         <p class="lead">
-          A native <strong>Omarchy Shell bar-widget &amp; Wayland overlay plugin</strong> (<code>uwais.uwaisnote</code>)
-          for <strong>OMR sheets, PAN card entry, and system-wide data entry</strong>. Toggle with the top-bar icon
-          or conflict-free <code>SUPER + N</code> over Chrome, terminals, or fullscreen apps — click outside and it auto-hides.
+          A native <strong>QML / Quickshell overlay plugin</strong> (<code>uwais.uwaisnote</code>) for
+          <strong>OMR sheets, PAN card entry, and web forms</strong>. Keep working in Chrome underneath while
+          UWAISNOTE floats transparently above with 100% solid text, Wayland <strong>Drag &amp; Drop</strong>,
+          color-coded animations, and conflict-free <code>SUPER + N</code> toggle.
         </p>
         <p class="lead-hi">
-          सीधे Omarchy के टॉप बार और ओवरले शेल में चलने वाला असली नेटिव प्लगइन — बिना किसी अलग विंडो या ब्राउज़र एक्सटेंशन के,
-          <code>↗</code> मार्जिन क्लिक से पूरी लाइन सेलेक्ट, मल्टी-टैब, और ऑटो-सेव।
+          ट्रांसपेरेंट ग्लास ओवरले (22%–90%), 100% साफ़ लिखावट, बाहर Chrome में क्लिक करते हुए भी ऊपर बना रहे,
+          ब्राउज़र में सीधे <strong>Drag &amp; Drop</strong>, माउस Copy/Cut/Paste/Delete, और सिर्फ <code>SUPER + N</code> से खुले और बंद हो।
         </p>
         <div class="hero-cta">
           <a class="btn-primary" href="#install">Install on Omarchy</a>
           <a class="btn-secondary" href="#demo">Try Margin Selection Demo</a>
         </div>
         <div class="stats">
-          <div><strong>0 Extra Apps</strong><span>Runs Inside omarchy-shell</span></div>
-          <div><strong>QML / Qt6</strong><span>Official Omarchy Language</span></div>
+          <div><strong>Click-Through</strong><span>Work in Browser Underneath</span></div>
+          <div><strong>Wayland DnD</strong><span>Drag Lines to Any Input</span></div>
           <div><strong>SUPER + N</strong><span>Verified Conflict-Free</span></div>
         </div>
       </div>
 
       <div class="hero-card">
         <div class="card-bar">
-          <span class="card-title">uwais.uwaisnote · Shell Architecture</span>
-          <span class="badge-wasm">QUICKSHELL</span>
+          <span class="card-title">uwais.uwaisnote · Layer-Shell Overlay</span>
+          <span class="badge-wasm">QML · QT6</span>
         </div>
-        <pre class="arch-box"><code>Top Bar Icon (󰠮)  OR  Hyprland SUPER + N
+        <pre class="arch-box"><code>Top Bar Icon (󰠮)  OR  SUPER + N
    │
    ▼
-UwaisBarWidget.qml (ShellIpc: uwais.uwaisnote)
-   │
-   ▼
-UwaisPanel.qml (KeyboardPanel on WlrLayer.Overlay)
-   ├─ Left Margin (↗) ──► Click/Drag Full Line Selection
-   ├─ Quick-Copy (⚡) ──► wl-copy + Auto-Hide for Ctrl+V
-   ├─ Outside Click   ──► Auto-Dismiss &amp; Flush Save
-   └─ FileView JSON   ──► ~/.local/state/uwaisnote/notes.json</code></pre>
+PanelWindow (WlrLayer.Overlay + Region Mask)
+   ├─ Outside Card  ──► 100% Click-Through to Chrome!
+   ├─ Glass Card    ──► 30% Translucent · 100% Solid Text
+   ├─ ⠿ Drag Pill   ──► Wayland text/plain Drop to Browser
+   ├─ Mouse Bar     ──► Copy / Cut / Paste / Del + Animations
+   ├─ Margin (↗)    ──► Click/Drag Full-Line Selection
+   └─ Live Theme    ──► Syncs Every Omarchy Theme &amp; Font</code></pre>
       </div>
     </div>
   </header>
 
   <main>
     <section id="features" class="section container">
-      <h2>Built for Omarchy &amp; Rapid Form Entry</h2>
-      <p class="section-sub">Follows Omarchy Quattro's live themes, animations, translations, and layer-shell focus rules.</p>
+      <h2>Designed for Continuous Side-by-Side Workflow</h2>
+      <p class="section-sub">Stays visible while you work in Chrome — only toggles when you press <code>SUPER + N</code> or click the bar icon.</p>
       <div class="grid-3">
         <article class="feature-card">
+          <h3>Translucent Glass + Solid Text</h3>
+          <p>Cycle background opacity (<code>◐ 22% / 30% / 48% / 72% / 90%</code>) to see webpages beneath while text and borders remain 100% crisp and follow your Omarchy theme live.</p>
+        </article>
+        <article class="feature-card">
+          <h3>Always-On-Top &amp; Click-Through</h3>
+          <p>Uses a Wayland <code>Region</code> mask so clicks outside the notepad go straight to Chrome. Copy, cut, paste, or work freely without UWAISNOTE disappearing.</p>
+        </article>
+        <article class="feature-card">
+          <h3>⠿ Wayland Drag &amp; Drop + Mouse Edit</h3>
+          <p>Drag <strong>⠿ Drag</strong> straight into any browser form field, or use color-coded <strong>Copy / Cut / Paste / Del</strong> buttons, middle-click paste, and right-click context menu.</p>
+        </article>
+        <article class="feature-card">
           <h3>↗ Windows Margin Selection</h3>
-          <p>Hovering the left line-number gutter shows a <code>↗</code> selection indicator. Single-click selects the entire line; drag selects multiple lines; double-click copies via <code>wl-copy</code>.</p>
+          <p>Hover the left line-number gutter for <code>↗</code>; click to select a whole line, drag across lines, double-click to copy, or use <code>⚡ Quick</code> mode.</p>
         </article>
         <article class="feature-card">
-          <h3>Top Bar Icon + Auto-Hide</h3>
-          <p>Lives cleanly in your Omarchy top bar (<code>centerEnd</code>) and opens on <code>WlrLayer.Overlay</code> above fullscreen apps. Clicking anywhere outside immediately dismisses and saves.</p>
+          <h3>12+ Color-Coded Animations</h3>
+          <p>Purposeful GPU animations for Copy (cyan), Cut (amber), Paste (green), Delete (red), top sweep bars, toast pills, tab underline, and smooth open/close.</p>
         </article>
         <article class="feature-card">
-          <h3>⚡ Quick-Copy &amp; Auto-Hide</h3>
-          <p>Right-click the bar icon or toggle <strong>⚡ Quick</strong> so a single margin click selects the line, copies it to clipboard, and hides the panel — just press <code>Ctrl+V</code>.</p>
-        </article>
-        <article class="feature-card">
-          <h3>Multi-Tab &amp; Atomic Auto-Save</h3>
-          <p>Create tabs (<code>+</code>), double-click to rename (e.g., <em>PAN Card</em>, <em>OMR Batch</em>), and rely on atomic <code>FileView</code> persistence across reboots.</p>
-        </article>
-        <article class="feature-card">
-          <h3>Save <code>.txt</code> &amp; PAN Helpers</h3>
-          <p>Press <code>Ctrl+S</code> to export the active tab to <code>~/Documents/UWAISNOTE/</code>, use <code>Ctrl+F</code> Find, <code>AA</code> Case tools (<code>UPPERCASE</code>, <code>Title Case</code>, <code>Trim</code>), and live <code>Sel</code> length count.</p>
-        </article>
-        <article class="feature-card">
-          <h3>Conflict-Free &amp; Live Themed</h3>
-          <p>Runs natively in Qt6/QML inside <code>omarchy-shell</code> with zero extra background processes, live Omarchy colors/radii, and conflict-free <code>SUPER + N</code> binding.</p>
+          <h3>Movable, Resizable &amp; Auto-Saved</h3>
+          <p>Drag header to move anywhere, resize from corner grip, manage multi-tabs, export <code>.txt</code> with <code>Ctrl+S</code>, and rely on atomic JSON persistence.</p>
         </article>
       </div>
     </section>
@@ -127,24 +127,23 @@ LUCKNOW, UTTAR PRADESH</textarea>
     </section>
 
     <section id="shortcuts" class="section container">
-      <h2>Keyboard Shortcuts &amp; Controls</h2>
+      <h2>Shortcuts &amp; Mouse Controls</h2>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Shortcut / Action</th>
-              <th>What it does</th>
+              <th>Control / Shortcut</th>
+              <th>Action</th>
             </tr>
           </thead>
           <tbody>
-            <tr><td><code>SUPER + N</code> / Bar Icon <code>󰠮</code></td><td>Toggle UWAISNOTE overlay anywhere (conflict-free Hyprland binding)</td></tr>
-            <tr><td><code>Right-Click Bar Icon</code></td><td>Toggle <code>⚡ Quick-Copy</code> mode</td></tr>
-            <tr><td><code>Left Margin Click</code></td><td>Select the entire line (<code>↗</code>)</td></tr>
-            <tr><td><code>Left Margin Drag</code></td><td>Select multiple consecutive full lines</td></tr>
-            <tr><td><code>Left Margin Double-Click</code></td><td>Select &amp; copy line immediately via <code>wl-copy</code></td></tr>
-            <tr><td><code>Click Outside</code> / <code>Esc</code></td><td>Auto-hide overlay &amp; flush atomic auto-save</td></tr>
-            <tr><td><code>Ctrl + S</code></td><td>Export active tab as <code>.txt</code> to <code>~/Documents/UWAISNOTE/</code></td></tr>
-            <tr><td><code>Ctrl + F</code></td><td>Open inline Find bar</td></tr>
+            <tr><td><code>SUPER + N</code> / Bar Icon <code>󰠮</code></td><td>Toggle UWAISNOTE open/close (stays open while clicking Chrome)</td></tr>
+            <tr><td><code>⠿ Drag</code> Pill</td><td>Drag selected text or current line directly into any browser input</td></tr>
+            <tr><td><code>Middle-Click</code> / <code>📋 Paste</code></td><td>Paste clipboard at cursor via <code>wl-paste</code></td></tr>
+            <tr><td><code>Right-Click Editor</code></td><td>Open Copy / Cut / Paste / Delete / Select Line / Case menu</td></tr>
+            <tr><td><code>◐ 30%</code> Button</td><td>Cycle frosted glass transparency (22% / 30% / 48% / 72% / 90%)</td></tr>
+            <tr><td><code>Left Margin (↗) Click / Drag</code></td><td>Select whole line(s); double-click copies</td></tr>
+            <tr><td><code>Ctrl + S</code> / <code>Ctrl + F</code></td><td>Export <code>.txt</code> / Open inline Find bar</td></tr>
           </tbody>
         </table>
       </div>
@@ -158,15 +157,15 @@ LUCKNOW, UTTAR PRADESH</textarea>
           <div>
             <h3>Install via Omarchy CLI</h3>
             <pre><code>omarchy plugin add https://github.com/mohduwaisghosi786-stack/UWAISNOTE --enable</code></pre>
-            <p>Validates <code>manifest.json</code>, installs into <code>~/.config/omarchy/plugins/uwais.uwaisnote</code>, and adds the icon to your top bar.</p>
+            <p>Validates <code>manifest.json</code>, installs into <code>~/.config/omarchy/plugins/uwais.uwaisnote</code>, and places the icon in your top bar.</p>
           </div>
         </div>
         <div class="step-card">
           <span class="step-num">2</span>
           <div>
-            <h3>Optional Hotkey in <code>~/.config/hypr/bindings.lua</code></h3>
+            <h3>Bind <code>SUPER + N</code> in <code>~/.config/hypr/bindings.lua</code></h3>
             <pre><code>o.bind("SUPER + N", "UWAISNOTE", { panel = "uwais.uwaisnote" })</code></pre>
-            <p>Then run <code>hyprctl reload</code>. Works instantly over fullscreen Chrome, terminals, or any workspace.</p>
+            <p>Run <code>hyprctl reload</code>. Verified conflict-free with all default Omarchy bindings.</p>
           </div>
         </div>
       </div>

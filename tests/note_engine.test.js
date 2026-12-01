@@ -52,9 +52,11 @@ assert.strictEqual(Engine.sanitizeFilename('   '), 'uwaisnote.txt');
 const def = Engine.createDefaultState();
 assert.strictEqual(def.tabs.length, 1);
 assert.strictEqual(def.activeTabId, def.tabs[0].id);
+assert.strictEqual(def.settings.bgOpacity, 0.30);
 
-const norm = Engine.normalizeState({ tabs: [], activeTabId: 'missing' });
+const norm = Engine.normalizeState({ tabs: [], activeTabId: 'missing', settings: { bgOpacity: 99 } });
 assert.strictEqual(norm.tabs.length, 1);
 assert.strictEqual(norm.activeTabId, norm.tabs[0].id);
+assert.strictEqual(norm.settings.bgOpacity, 0.30);
 
 console.log('✓ All UWAISNOTE NoteEngine tests passed!');

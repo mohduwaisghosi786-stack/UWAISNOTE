@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -24,29 +24,52 @@ Panel {
   }
 
   readonly property color contentForeground: bar ? bar.foreground : Commons.Color.popups.text
-  readonly property color contentMuted: Qt.darker(contentForeground, 1.55)
+  readonly property color contentMuted: Qt.darker(contentForeground, 1.45)
   readonly property color accentColor: Commons.Color.accent
   readonly property color urgentColor: bar ? bar.urgent : Commons.Color.urgent
   readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.resolvedFamily
   readonly property string monoFontFamily: Style.font.resolvedFamily !== "" ? Style.font.resolvedFamily : "JetBrainsMono Nerd Font"
+
+  // Color-coded feedback tokens
+  readonly property color copyTint: "#38bdf8"
+  readonly property color cutTint: "#fbbf24"
+  readonly property color pasteTint: "#34d399"
+  readonly property color deleteTint: "#f87171"
 
   readonly property string stateDir: Quickshell.env("HOME") + "/.local/state/uwaisnote"
   readonly property string statePath: stateDir + "/notes.json"
 
   property var tabs: [Engine.createTab("Note 1", "")]
   property string activeTabId: tabs.length > 0 ? tabs[0].id : ""
-  property real fontSize: 13
+  property real fontSize: 13.5
   property bool wordWrap: false
   property bool quickCopy: false
+  property real bgOpacity: 0.30
+  property real cardX: -1
+  property real cardY: -1
+  property real cardWidth: 540
+  property real cardHeight: 450
 
   property bool stateLoaded: false
   property bool dirtySave: false
   property bool findOpen: false
   property bool findCaseSensitive: false
   property bool caseMenuOpen: false
+  property bool contextMenuOpen: false
+  property real contextMenuX: 0
+  property real contextMenuY: 0
   property string renamingTabId: ""
   property string pendingCloseTabId: ""
+
+  // Animation states
   property string toastText: ""
+  property color toastColor: accentColor
+  property color actionFlashColor: accentColor
+  property real actionFlashStrength: 0
+  property real sweepProgress: 0
+  property bool focusPrimed: false
+  property bool draggingOut: false
+  property int pasteInsertPos: -1
 
   property int hoveredGutterLine: -1
   property int dragAnchorLine: -1
@@ -58,6 +81,11 @@ Panel {
   property int cursorCol: 1
   property int selectionCount: 0
   property int totalLineCount: 1
+
+  readonly property var anchorWindow: anchorItem ? anchorItem.QsWindow.window : null
+  readonly property var targetScreen: (anchorWindow && anchorWindow.screen)
+    ? anchorWindow.screen
+    : (Quickshell.screens.length > 0 ? Quickshell.screens[0] : null)
 
   function activeTabIndex() {
     for (var i = 0; i < tabs.length; i++) {
@@ -78,14 +106,20 @@ Panel {
     return raw
   }
 
-  function showToast(msg) {
+  function triggerActionFeedback(msg, tintColor) {
+    toastColor = tintColor || root.accentColor
     toastText = String(msg || "")
+    actionFlashColor = toastColor
+    flashAnim.restart()
+    sweepAnim.restart()
     toastTimer.restart()
   }
 
   function open() {
     if (!stateLoaded) stateFile.reload()
+    focusPrimed = false
     root.controller.show()
+    focusPrimeTimer.restart()
     Qt.callLater(function() {
       syncEditorFromActiveTab()
       recomputeLineMetrics()
@@ -97,23 +131,37 @@ Panel {
     syncActiveTabContentFromEditor()
     flushSave()
     caseMenuOpen = false
+    contextMenuOpen = false
     renamingTabId = ""
     pendingCloseTabId = ""
+    focusPrimeTimer.stop()
+    focusPrimed = false
     root.controller.hide()
   }
 
   function closeForPopoutSwitch() {
-    syncActiveTabContentFromEditor()
-    flushSave()
-    popoutSwitchClosing = true
-    close()
-    Qt.callLater(function() { popoutSwitchClosing = false })
+    // Stay-open notepad ignores sibling bar popouts unless toggled directly.
   }
 
   function toggleQuickCopy() {
     quickCopy = !quickCopy
     scheduleSave()
-    showToast(quickCopy ? strings.t("toast.quickOn") : strings.t("toast.quickOff"))
+    triggerActionFeedback(quickCopy ? strings.t("toast.quickOn") : strings.t("toast.quickOff"), root.accentColor)
+  }
+
+  function cycleOpacity() {
+    var steps = [0.22, 0.30, 0.48, 0.72, 0.90]
+    var next = steps[0]
+    for (var i = 0; i < steps.length; i++) {
+      if (bgOpacity < steps[i] - 0.03) {
+        next = steps[i]
+        break
+      }
+      if (i === steps.length - 1) next = steps[0]
+    }
+    bgOpacity = next
+    scheduleSave()
+    triggerActionFeedback(strings.t("toast.opacity").arg(Math.round(next * 100)), root.accentColor)
   }
 
   function loadState(rawText) {
@@ -130,6 +178,11 @@ Panel {
     activeTabId = normalized.activeTabId
     fontSize = normalized.settings.fontSize
     wordWrap = normalized.settings.wordWrap
+    bgOpacity = normalized.settings.bgOpacity
+    cardX = normalized.settings.cardX
+    cardY = normalized.settings.cardY
+    cardWidth = normalized.settings.cardWidth
+    cardHeight = normalized.settings.cardHeight
     if (parsed && parsed.settings && parsed.settings.quickCopy !== undefined) {
       quickCopy = normalized.settings.quickCopy
     } else {
@@ -179,7 +232,12 @@ Panel {
       settings: {
         fontSize: fontSize,
         wordWrap: wordWrap,
-        quickCopy: quickCopy
+        quickCopy: quickCopy,
+        bgOpacity: bgOpacity,
+        cardX: cardX,
+        cardY: cardY,
+        cardWidth: cardWidth,
+        cardHeight: cardHeight
       }
     }, null, 2) + "\n"
     Quickshell.execDetached(["mkdir", "-p", stateDir])
@@ -193,6 +251,7 @@ Panel {
     activeTabId = tabId
     pendingCloseTabId = ""
     renamingTabId = ""
+    contextMenuOpen = false
     syncEditorFromActiveTab()
     scheduleSave()
     Qt.callLater(function() {
@@ -211,6 +270,7 @@ Panel {
     activeTabId = tab.id
     pendingCloseTabId = ""
     renamingTabId = ""
+    contextMenuOpen = false
     syncEditorFromActiveTab()
     scheduleSave()
     Qt.callLater(function() {
@@ -253,6 +313,7 @@ Panel {
       syncEditorFromActiveTab()
     }
     scheduleSave()
+    triggerActionFeedback(strings.t("toast.deleted"), root.deleteTint)
     Qt.callLater(function() {
       recomputeLineMetrics()
       editor.forceActiveFocus()
@@ -286,6 +347,100 @@ Panel {
     Quickshell.execDetached(["wl-copy", "--", text])
   }
 
+  function currentLineRange() {
+    var idx = Math.max(0, cursorLine - 1)
+    return Engine.lineRange(editor.text, idx, idx)
+  }
+
+  function textForDragOrCopy() {
+    if (editor.selectionEnd > editor.selectionStart) {
+      return editor.text.slice(editor.selectionStart, editor.selectionEnd)
+    }
+    var r = currentLineRange()
+    return editor.text.slice(r.start, r.end)
+  }
+
+  function actionCopy() {
+    contextMenuOpen = false
+    var txt = textForDragOrCopy()
+    if (!txt || txt.length === 0) return
+    copyToClipboard(txt)
+    triggerActionFeedback(strings.t("toast.copied"), root.copyTint)
+    editor.forceActiveFocus()
+  }
+
+  function actionCut() {
+    contextMenuOpen = false
+    var s = editor.selectionStart
+    var e = editor.selectionEnd
+    if (e <= s) {
+      var r = currentLineRange()
+      s = r.start
+      e = r.end
+    }
+    if (e <= s) return
+    var txt = editor.text.slice(s, e)
+    copyToClipboard(txt)
+    editor.remove(s, e)
+    syncActiveTabContentFromEditor()
+    scheduleSave()
+    triggerActionFeedback(strings.t("toast.cut"), root.cutTint)
+    editor.forceActiveFocus()
+  }
+
+  function actionPasteAt(insertPos) {
+    contextMenuOpen = false
+    pasteInsertPos = typeof insertPos === "number" ? insertPos : -1
+    if (pasteProc.running) return
+    pasteProc.running = true
+  }
+
+  function applyPastedText(clipText) {
+    if (!clipText || clipText.length === 0) return
+    if (pasteInsertPos >= 0) {
+      var pos = Math.max(0, Math.min(pasteInsertPos, editor.text.length))
+      editor.insert(pos, clipText)
+      editor.cursorPosition = pos + clipText.length
+    } else {
+      var s = editor.selectionStart
+      var e = editor.selectionEnd
+      if (e > s) editor.remove(s, e)
+      editor.insert(s, clipText)
+      editor.cursorPosition = s + clipText.length
+    }
+    pasteInsertPos = -1
+    syncActiveTabContentFromEditor()
+    scheduleSave()
+    recomputeLineMetrics()
+    triggerActionFeedback(strings.t("toast.pasted"), root.pasteTint)
+    editor.forceActiveFocus()
+  }
+
+  function actionDelete() {
+    contextMenuOpen = false
+    var s = editor.selectionStart
+    var e = editor.selectionEnd
+    if (e <= s) {
+      var r = currentLineRange()
+      s = r.start
+      e = r.end
+      if (e < editor.text.length && editor.text.charAt(e) === "\n") e += 1
+      else if (s > 0 && editor.text.charAt(s - 1) === "\n") s -= 1
+    }
+    if (e <= s) return
+    editor.remove(s, e)
+    syncActiveTabContentFromEditor()
+    scheduleSave()
+    recomputeLineMetrics()
+    triggerActionFeedback(strings.t("toast.deleted"), root.deleteTint)
+    editor.forceActiveFocus()
+  }
+
+  function actionSelectCurrentLine() {
+    contextMenuOpen = false
+    selectLines(Math.max(0, cursorLine - 1), Math.max(0, cursorLine - 1))
+  }
+
   function saveActiveTabTxt() {
     syncActiveTabContentFromEditor()
     var tab = activeTab()
@@ -298,11 +453,12 @@ Panel {
       "mkdir -p " + Util.shellQuote(dir) +
       " && printf %s " + Util.shellQuote(b64) + " | base64 -d > " + Util.shellQuote(outPath)
     ])
-    showToast(strings.t("toast.savedTxt").arg(filename))
+    triggerActionFeedback(strings.t("toast.savedTxt").arg(filename), root.pasteTint)
   }
 
   function applyCaseMode(mode) {
     caseMenuOpen = false
+    contextMenuOpen = false
     var s = editor.selectionStart
     var e = editor.selectionEnd
     var hasSel = e > s
@@ -317,6 +473,7 @@ Panel {
     syncActiveTabContentFromEditor()
     scheduleSave()
     recomputeLineMetrics()
+    triggerActionFeedback(mode.toUpperCase() + " ✓", root.accentColor)
     editor.forceActiveFocus()
   }
 
@@ -342,7 +499,7 @@ Panel {
       ? Engine.findPrev(editor.text, q, Math.max(0, editor.selectionStart - 1), findCaseSensitive)
       : Engine.findNext(editor.text, q, editor.selectionEnd, findCaseSensitive)
     if (!hit) {
-      showToast(strings.t("toast.notFound"))
+      triggerActionFeedback(strings.t("toast.notFound"), root.cutTint)
       return
     }
     editor.forceActiveFocus()
@@ -410,6 +567,12 @@ Panel {
   }
 
   Timer {
+    id: focusPrimeTimer
+    interval: 75
+    onTriggered: if (root.opened) root.focusPrimed = true
+  }
+
+  Timer {
     id: saveTimer
     interval: 150
     onTriggered: root.flushSave()
@@ -417,14 +580,54 @@ Panel {
 
   Timer {
     id: toastTimer
-    interval: 1400
+    interval: 1350
     onTriggered: root.toastText = ""
   }
 
-  Timer {
-    id: quickCloseTimer
-    interval: 120
-    onTriggered: root.close()
+  SequentialAnimation {
+    id: flashAnim
+    NumberAnimation {
+      target: root
+      property: "actionFlashStrength"
+      from: 0
+      to: 1
+      duration: Style.duration(90)
+      easing.type: Easing.OutCubic
+    }
+    NumberAnimation {
+      target: root
+      property: "actionFlashStrength"
+      from: 1
+      to: 0
+      duration: Style.duration(240)
+      easing.type: Easing.OutCubic
+    }
+  }
+
+  SequentialAnimation {
+    id: sweepAnim
+    NumberAnimation {
+      target: root
+      property: "sweepProgress"
+      from: 0
+      to: 1
+      duration: Style.duration(220)
+      easing.type: Easing.OutCubic
+    }
+    PropertyAction {
+      target: root
+      property: "sweepProgress"
+      value: 0
+    }
+  }
+
+  Process {
+    id: pasteProc
+    command: ["wl-paste", "-n"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.applyPastedText(text)
+    }
   }
 
   FileView {
@@ -437,767 +640,1194 @@ Panel {
     onLoadFailed: root.loadState("")
   }
 
-  KeyboardPanel {
-    id: panel
-    anchorItem: root.anchorItem
-    bar: root.bar
-    owner: root.barIdentity
-    open: root.opened
-    margin: Style.gapsOut
-    padding: Style.spacing.popupPadding
-    contentWidth: panel.fittedContentWidth(Style.space(560))
-    contentHeight: panel.cappedContentHeight(Style.space(460))
-    focusTarget: editor
+  // Always-On-Top Click-Through Translucent Wayland Overlay
+  PanelWindow {
+    id: overlayWin
+    screen: root.targetScreen
+    visible: root.opened || card.opacity > 0.01
+    color: "transparent"
+    exclusionMode: ExclusionMode.Ignore
 
-    Item {
-      anchors.fill: parent
+    WlrLayershell.namespace: "uwaisnote-overlay"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: root.opened && !root.draggingOut
+      ? (root.focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
+      : WlrKeyboardFocus.None
 
-      // ---- Header Bar ----
-      Item {
-        id: headerBar
+    anchors {
+      top: true
+      bottom: true
+      left: true
+      right: true
+    }
+
+    // Everything outside `card` is 100% click-through to Chrome and other apps!
+    mask: Region {
+      item: root.opened ? card : null
+    }
+
+    readonly property real screenW: screen ? screen.width : 1280
+    readonly property real screenH: screen ? screen.height : 720
+    readonly property real barThickness: root.bar ? root.bar.barSize : 28
+    readonly property real clampedW: Math.max(360, Math.min(screenW - Style.gapsOut * 2, root.cardWidth))
+    readonly property real clampedH: Math.max(280, Math.min(screenH - barThickness - Style.gapsOut * 2, root.cardHeight))
+    readonly property real defaultX: Math.max(Style.gapsOut, screenW - clampedW - Style.gapsOut)
+    readonly property real defaultY: barThickness + Style.gapsOut
+    readonly property real clampedX: Math.max(8, Math.min(screenW - clampedW - 8, root.cardX >= 0 ? root.cardX : defaultX))
+    readonly property real clampedY: Math.max(8, Math.min(screenH - clampedH - 8, root.cardY >= 0 ? root.cardY : defaultY))
+
+    Rectangle {
+      id: card
+      x: overlayWin.clampedX
+      y: overlayWin.clampedY + (1 - shown) * -10
+      width: overlayWin.clampedW
+      height: overlayWin.clampedH
+      radius: Style.cornerRadius
+      clip: true
+
+      // Translucent frosted card matching active Omarchy theme (text stays 100% opaque!)
+      color: Util.alpha(Commons.Color.popups.background, root.bgOpacity)
+      Behavior on color {
+        ColorAnimation {
+          duration: Style.duration(180)
+          easing.type: Easing.OutCubic
+        }
+      }
+
+      border.width: Math.max(1, Style.space(1.5))
+      border.color: Qt.tint(
+        Util.alpha(root.accentColor, 0.55),
+        Util.alpha(root.actionFlashColor, root.actionFlashStrength * 0.85)
+      )
+
+      property real shown: root.opened ? 1 : 0
+      Behavior on shown {
+        NumberAnimation {
+          duration: Style.duration(root.opened ? 180 : 120)
+          easing.type: Easing.Bezier
+          easing.bezierCurve: Style.easeOut
+        }
+      }
+      opacity: shown
+      transform: Scale {
+        origin.x: card.width / 2
+        origin.y: 0
+        xScale: 0.96 + 0.04 * card.shown
+        yScale: 0.96 + 0.04 * card.shown
+      }
+
+      // Animated action sweep line across top edge
+      Rectangle {
+        visible: root.sweepProgress > 0
         anchors.top: parent.top
         anchors.left: parent.left
-        anchors.right: parent.right
-        height: Math.max(Style.space(28), headerBtns.implicitHeight)
-
-        Text {
-          textFormat: Text.PlainText
-          renderType: Text.NativeRendering
-          text: strings.t("header.title")
-          color: root.accentColor
-          font.family: root.contentFontFamily
-          font.pixelSize: Style.font.subtitle
-          font.bold: true
-          anchors.left: parent.left
-          anchors.verticalCenter: parent.verticalCenter
-        }
-
-        Row {
-          id: headerBtns
-          anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.space(4)
-
-          Button {
-            text: "⚡ " + strings.t("header.quick")
-            tooltipText: strings.t("header.quickTooltip")
-            active: root.quickCopy
-            bordered: true
-            fontSize: Style.font.caption
-            horizontalPadding: Style.space(7)
-            verticalPadding: Style.space(4)
-            foreground: root.contentForeground
-            accent: root.accentColor
-            onClicked: root.toggleQuickCopy()
-          }
-
-          Button {
-            text: "AA"
-            tooltipText: strings.t("header.case")
-            active: root.caseMenuOpen
-            bordered: true
-            fontSize: Style.font.caption
-            horizontalPadding: Style.space(7)
-            verticalPadding: Style.space(4)
-            foreground: root.contentForeground
-            accent: root.accentColor
-            onClicked: root.caseMenuOpen = !root.caseMenuOpen
-          }
-
-          Button {
-            text: strings.t("header.find")
-            active: root.findOpen
-            bordered: true
-            fontSize: Style.font.caption
-            horizontalPadding: Style.space(7)
-            verticalPadding: Style.space(4)
-            foreground: root.contentForeground
-            accent: root.accentColor
-            onClicked: root.toggleFind()
-          }
-
-          Button {
-            text: strings.t("header.save")
-            bordered: true
-            fontSize: Style.font.caption
-            horizontalPadding: Style.space(7)
-            verticalPadding: Style.space(4)
-            foreground: root.contentForeground
-            accent: root.accentColor
-            onClicked: root.saveActiveTabTxt()
-          }
-
-          PanelActionButton {
-            iconText: "󰅖"
-            tooltipText: strings.t("header.close")
-            foreground: root.contentForeground
-            hoverColor: root.urgentColor
-            onClicked: root.close()
-          }
-        }
+        width: parent.width * root.sweepProgress
+        height: 2
+        color: root.actionFlashColor
+        opacity: 1 - root.sweepProgress * 0.4
+        z: 30
       }
 
-      // ---- Case Transform Strip (AA) ----
-      Row {
-        id: caseStrip
-        visible: root.caseMenuOpen
-        anchors.top: headerBar.bottom
-        anchors.topMargin: visible ? Style.space(6) : 0
-        anchors.left: parent.left
-        anchors.right: parent.right
-        height: visible ? implicitHeight : 0
-        spacing: Style.space(4)
-
-        Button {
-          text: strings.t("case.upper")
-          bordered: true
-          fontSize: Style.font.caption
-          horizontalPadding: Style.space(8)
-          verticalPadding: Style.space(3)
-          foreground: root.contentForeground
-          accent: root.accentColor
-          onClicked: root.applyCaseMode("upper")
-        }
-        Button {
-          text: strings.t("case.lower")
-          bordered: true
-          fontSize: Style.font.caption
-          horizontalPadding: Style.space(8)
-          verticalPadding: Style.space(3)
-          foreground: root.contentForeground
-          accent: root.accentColor
-          onClicked: root.applyCaseMode("lower")
-        }
-        Button {
-          text: strings.t("case.title")
-          bordered: true
-          fontSize: Style.font.caption
-          horizontalPadding: Style.space(8)
-          verticalPadding: Style.space(3)
-          foreground: root.contentForeground
-          accent: root.accentColor
-          onClicked: root.applyCaseMode("title")
-        }
-        Button {
-          text: strings.t("case.trim")
-          bordered: true
-          fontSize: Style.font.caption
-          horizontalPadding: Style.space(8)
-          verticalPadding: Style.space(3)
-          foreground: root.contentForeground
-          accent: root.accentColor
-          onClicked: root.applyCaseMode("trim")
-        }
-      }
-
-      // ---- Multi-Tab Bar ----
       Item {
-        id: tabBar
-        anchors.top: caseStrip.bottom
-        anchors.topMargin: Style.space(6)
-        anchors.left: parent.left
-        anchors.right: parent.right
-        height: Style.space(28)
+        id: cardInner
+        anchors.fill: parent
+        anchors.margins: Style.spacing.popupPadding
 
-        Flickable {
-          id: tabsFlick
-          anchors.left: parent.left
-          anchors.right: addTabBtn.left
-          anchors.rightMargin: Style.space(4)
+        // ---- Header Bar (Draggable to reposition anywhere on screen) ----
+        Item {
+          id: headerBar
           anchors.top: parent.top
-          anchors.bottom: parent.bottom
-          contentWidth: tabsRow.implicitWidth
-          clip: true
-          interactive: contentWidth > width
+          anchors.left: parent.left
+          anchors.right: parent.right
+          height: Math.max(Style.space(28), headerBtns.implicitHeight)
+
+          // Drag-to-Move handle behind header text
+          MouseArea {
+            anchors.left: parent.left
+            anchors.right: headerBtns.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            cursorShape: Qt.SizeAllCursor
+            property real startGlobalX: 0
+            property real startGlobalY: 0
+            property real origCardX: 0
+            property real origCardY: 0
+
+            onPressed: function(mouse) {
+              var pt = mapToItem(overlayWin.contentItem, mouse.x, mouse.y)
+              startGlobalX = pt.x
+              startGlobalY = pt.y
+              origCardX = overlayWin.clampedX
+              origCardY = overlayWin.clampedY
+            }
+            onPositionChanged: function(mouse) {
+              if (!pressed) return
+              var pt = mapToItem(overlayWin.contentItem, mouse.x, mouse.y)
+              root.cardX = Math.max(8, Math.min(overlayWin.screenW - card.width - 8, origCardX + (pt.x - startGlobalX)))
+              root.cardY = Math.max(8, Math.min(overlayWin.screenH - card.height - 8, origCardY + (pt.y - startGlobalY)))
+            }
+            onReleased: root.scheduleSave()
+          }
 
           Row {
-            id: tabsRow
-            height: tabsFlick.height
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(6)
+
+            Text {
+              textFormat: Text.PlainText
+              renderType: Text.NativeRendering
+              text: "⠿ " + strings.t("header.title")
+              color: root.accentColor
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.subtitle
+              font.bold: true
+            }
+          }
+
+          Row {
+            id: headerBtns
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(3)
+
+            Button {
+              text: "◐ " + Math.round(root.bgOpacity * 100) + "%"
+              tooltipText: strings.t("header.opacityTooltip")
+              bordered: true
+              fontSize: Style.font.caption
+              horizontalPadding: Style.space(6)
+              verticalPadding: Style.space(4)
+              foreground: root.contentForeground
+              accent: root.accentColor
+              onClicked: root.cycleOpacity()
+            }
+
+            Button {
+              text: "⚡ " + strings.t("header.quick")
+              tooltipText: strings.t("header.quickTooltip")
+              active: root.quickCopy
+              bordered: true
+              fontSize: Style.font.caption
+              horizontalPadding: Style.space(6)
+              verticalPadding: Style.space(4)
+              foreground: root.contentForeground
+              accent: root.accentColor
+              onClicked: root.toggleQuickCopy()
+            }
+
+            Button {
+              text: "AA"
+              tooltipText: strings.t("header.case")
+              active: root.caseMenuOpen
+              bordered: true
+              fontSize: Style.font.caption
+              horizontalPadding: Style.space(6)
+              verticalPadding: Style.space(4)
+              foreground: root.contentForeground
+              accent: root.accentColor
+              onClicked: root.caseMenuOpen = !root.caseMenuOpen
+            }
+
+            Button {
+              text: strings.t("header.find")
+              active: root.findOpen
+              bordered: true
+              fontSize: Style.font.caption
+              horizontalPadding: Style.space(6)
+              verticalPadding: Style.space(4)
+              foreground: root.contentForeground
+              accent: root.accentColor
+              onClicked: root.toggleFind()
+            }
+
+            Button {
+              text: strings.t("header.save")
+              bordered: true
+              fontSize: Style.font.caption
+              horizontalPadding: Style.space(6)
+              verticalPadding: Style.space(4)
+              foreground: root.contentForeground
+              accent: root.accentColor
+              onClicked: root.saveActiveTabTxt()
+            }
+
+            PanelActionButton {
+              iconText: "󰅖"
+              tooltipText: strings.t("header.close")
+              foreground: root.contentForeground
+              hoverColor: root.urgentColor
+              onClicked: root.close()
+            }
+          }
+        }
+
+        // ---- Mouse Edit & Drag-to-Browser Strip ----
+        Item {
+          id: editStrip
+          anchors.top: headerBar.bottom
+          anchors.topMargin: Style.space(5)
+          anchors.left: parent.left
+          anchors.right: parent.right
+          height: Math.max(Style.space(26), editBtnsRow.implicitHeight)
+
+          Row {
+            id: editBtnsRow
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
             spacing: Style.space(4)
 
-            Repeater {
-              model: root.tabs
+            Button {
+              text: "❐ " + strings.t("edit.copy")
+              bordered: true
+              fontSize: Style.font.caption
+              horizontalPadding: Style.space(7)
+              verticalPadding: Style.space(3)
+              foreground: root.copyTint
+              accent: root.copyTint
+              onClicked: root.actionCopy()
+            }
 
-              Rectangle {
-                id: tabItem
-                required property var modelData
-                readonly property bool isActive: modelData.id === root.activeTabId
-                readonly property bool isRenaming: modelData.id === root.renamingTabId
+            Button {
+              text: "✂ " + strings.t("edit.cut")
+              bordered: true
+              fontSize: Style.font.caption
+              horizontalPadding: Style.space(7)
+              verticalPadding: Style.space(3)
+              foreground: root.cutTint
+              accent: root.cutTint
+              onClicked: root.actionCut()
+            }
 
-                height: tabsRow.height
-                width: isRenaming
-                  ? Style.space(115)
-                  : Math.max(Style.space(76), Math.min(Style.space(150), tabLabel.implicitWidth + (root.tabs.length > 1 ? Style.space(34) : Style.space(20))))
-                radius: Math.min(4, Style.cornerRadius)
-                color: isActive ? Util.alpha(root.accentColor, 0.16) : Util.alpha(root.contentForeground, 0.05)
-                border.width: Style.spacing.hairline
-                border.color: isActive ? Util.alpha(root.accentColor, 0.55) : Util.alpha(root.contentForeground, 0.14)
+            Button {
+              text: "📋 " + strings.t("edit.paste")
+              bordered: true
+              fontSize: Style.font.caption
+              horizontalPadding: Style.space(7)
+              verticalPadding: Style.space(3)
+              foreground: root.pasteTint
+              accent: root.pasteTint
+              onClicked: root.actionPasteAt(-1)
+            }
 
-                MouseArea {
-                  anchors.fill: parent
-                  acceptedButtons: Qt.LeftButton
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: root.switchTab(tabItem.modelData.id)
-                  onDoubleClicked: {
-                    root.renamingTabId = tabItem.modelData.id
-                    Qt.callLater(function() {
-                      renameInput.forceActiveFocus()
-                      renameInput.selectAll()
-                    })
-                  }
-                }
-
-                Text {
-                  id: tabLabel
-                  visible: !tabItem.isRenaming
-                  textFormat: Text.PlainText
-                  renderType: Text.NativeRendering
-                  text: tabItem.modelData.title
-                  color: tabItem.isActive ? root.contentForeground : root.contentMuted
-                  font.family: root.contentFontFamily
-                  font.pixelSize: Style.font.caption
-                  font.bold: tabItem.isActive
-                  elide: Text.ElideRight
-                  anchors.left: parent.left
-                  anchors.leftMargin: Style.space(8)
-                  anchors.right: closeTabBtn.visible ? closeTabBtn.left : parent.right
-                  anchors.rightMargin: Style.space(4)
-                  anchors.verticalCenter: parent.verticalCenter
-                }
-
-                TextField {
-                  id: renameInput
-                  visible: tabItem.isRenaming
-                  anchors.fill: parent
-                  anchors.margins: Style.space(2)
-                  text: tabItem.modelData.title
-                  font.pixelSize: Style.font.caption
-                  horizontalPadding: Style.space(4)
-                  verticalPadding: Style.space(1)
-                  foreground: root.contentForeground
-                  accent: root.accentColor
-                  onAccepted: root.commitRenameTab(tabItem.modelData.id, text)
-                  Keys.onEscapePressed: {
-                    root.renamingTabId = ""
-                    editor.forceActiveFocus()
-                  }
-                  onActiveFocusChanged: {
-                    if (!activeFocus && tabItem.isRenaming) root.commitRenameTab(tabItem.modelData.id, text)
-                  }
-                }
-
-                Text {
-                  id: closeTabBtn
-                  visible: !tabItem.isRenaming && root.tabs.length > 1
-                  textFormat: Text.PlainText
-                  renderType: Text.NativeRendering
-                  text: "×"
-                  color: closeMouse.containsMouse ? root.urgentColor : root.contentMuted
-                  font.pixelSize: Style.font.body
-                  anchors.right: parent.right
-                  anchors.rightMargin: Style.space(6)
-                  anchors.verticalCenter: parent.verticalCenter
-
-                  MouseArea {
-                    id: closeMouse
-                    anchors.fill: parent
-                    anchors.margins: -Style.space(4)
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.requestCloseTab(tabItem.modelData.id)
-                  }
-                }
-              }
+            Button {
+              text: "✕ " + strings.t("edit.delete")
+              bordered: true
+              fontSize: Style.font.caption
+              horizontalPadding: Style.space(7)
+              verticalPadding: Style.space(3)
+              foreground: root.deleteTint
+              accent: root.deleteTint
+              onClicked: root.actionDelete()
             }
           }
-        }
 
-        PanelActionButton {
-          id: addTabBtn
-          anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
-          iconText: "󰐕"
-          tooltipText: strings.t("tab.add")
-          foreground: root.accentColor
-          onClicked: root.addTab()
-        }
-      }
+          // Real Wayland Drag-and-Drop Handle to drop text into any browser input
+          Rectangle {
+            id: dragPill
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            height: editBtnsRow.implicitHeight
+            width: dragLabel.implicitWidth + Style.space(16)
+            radius: Math.min(5, Style.cornerRadius)
+            color: dragMouse.containsMouse || root.draggingOut
+              ? Util.alpha(root.accentColor, 0.28)
+              : Util.alpha(root.accentColor, 0.14)
+            border.width: Style.spacing.hairline
+            border.color: root.accentColor
+            scale: dragMouse.pressed ? 0.95 : 1.0
 
-      // ---- Inline Close-Tab Confirmation ----
-      Rectangle {
-        id: confirmBar
-        visible: root.pendingCloseTabId !== ""
-        anchors.top: tabBar.bottom
-        anchors.topMargin: visible ? Style.space(6) : 0
-        anchors.left: parent.left
-        anchors.right: parent.right
-        height: visible ? Style.space(30) : 0
-        radius: Math.min(4, Style.cornerRadius)
-        color: Util.alpha(root.urgentColor, 0.14)
-        border.width: Style.spacing.hairline
-        border.color: Util.alpha(root.urgentColor, 0.45)
-
-        Text {
-          textFormat: Text.PlainText
-          renderType: Text.NativeRendering
-          text: {
-            var name = ""
-            for (var i = 0; i < root.tabs.length; i++) {
-              if (root.tabs[i].id === root.pendingCloseTabId) { name = root.tabs[i].title; break }
+            Behavior on scale {
+              NumberAnimation { duration: Style.duration(100); easing.type: Easing.OutCubic }
             }
-            return strings.t("tab.closeConfirm").arg(name)
-          }
-          color: root.contentForeground
-          font.family: root.contentFontFamily
-          font.pixelSize: Style.font.caption
-          anchors.left: parent.left
-          anchors.leftMargin: Style.space(8)
-          anchors.right: confirmBtns.left
-          anchors.rightMargin: Style.space(6)
-          anchors.verticalCenter: parent.verticalCenter
-          elide: Text.ElideRight
-        }
+            Behavior on color {
+              ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
+            }
 
-        Row {
-          id: confirmBtns
-          anchors.right: parent.right
-          anchors.rightMargin: Style.space(6)
-          anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.space(4)
+            Text {
+              id: dragLabel
+              textFormat: Text.PlainText
+              renderType: Text.NativeRendering
+              anchors.centerIn: parent
+              text: root.selectionCount > 0
+                ? strings.t("edit.drag") + " (" + root.selectionCount + ")"
+                : strings.t("edit.drag")
+              color: root.contentForeground
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.caption
+              font.bold: true
+            }
 
-          Button {
-            text: strings.t("action.cancel")
-            bordered: true
-            fontSize: Style.font.caption
-            horizontalPadding: Style.space(6)
-            verticalPadding: Style.space(2)
-            foreground: root.contentForeground
-            onClicked: root.pendingCloseTabId = ""
-          }
-
-          Button {
-            text: strings.t("action.close")
-            bordered: true
-            fontSize: Style.font.caption
-            horizontalPadding: Style.space(6)
-            verticalPadding: Style.space(2)
-            foreground: root.urgentColor
-            accent: root.urgentColor
-            onClicked: root.confirmCloseTab(root.pendingCloseTabId)
-          }
-        }
-      }
-
-      // ---- Inline Find Bar (Ctrl+F) ----
-      Item {
-        id: findBar
-        visible: root.findOpen
-        anchors.top: confirmBar.bottom
-        anchors.topMargin: visible ? Style.space(6) : 0
-        anchors.left: parent.left
-        anchors.right: parent.right
-        height: visible ? Math.max(Style.space(28), findField.implicitHeight) : 0
-
-        TextField {
-          id: findField
-          anchors.left: parent.left
-          anchors.right: findBtns.left
-          anchors.rightMargin: Style.space(4)
-          anchors.verticalCenter: parent.verticalCenter
-          placeholderText: strings.t("find.placeholder")
-          font.pixelSize: Style.font.caption
-          verticalPadding: Style.space(3)
-          foreground: root.contentForeground
-          accent: root.accentColor
-          onAccepted: root.runFind(false)
-          Keys.onEscapePressed: root.toggleFind(false)
-        }
-
-        Row {
-          id: findBtns
-          anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.space(3)
-
-          Button {
-            text: strings.t("find.case")
-            active: root.findCaseSensitive
-            bordered: true
-            fontSize: Style.font.caption
-            horizontalPadding: Style.space(6)
-            verticalPadding: Style.space(3)
-            foreground: root.contentForeground
-            accent: root.accentColor
-            onClicked: root.findCaseSensitive = !root.findCaseSensitive
-          }
-          Button {
-            text: "↑"
-            bordered: true
-            fontSize: Style.font.caption
-            horizontalPadding: Style.space(6)
-            verticalPadding: Style.space(3)
-            foreground: root.contentForeground
-            onClicked: root.runFind(true)
-          }
-          Button {
-            text: "↓"
-            bordered: true
-            fontSize: Style.font.caption
-            horizontalPadding: Style.space(6)
-            verticalPadding: Style.space(3)
-            foreground: root.contentForeground
-            onClicked: root.runFind(false)
-          }
-          Button {
-            text: "✕"
-            bordered: true
-            fontSize: Style.font.caption
-            horizontalPadding: Style.space(6)
-            verticalPadding: Style.space(3)
-            foreground: root.contentForeground
-            onClicked: root.toggleFind(false)
-          }
-        }
-      }
-
-      // ---- Main Editor + Windows-Style Left Margin Gutter ----
-      Rectangle {
-        id: editorBox
-        anchors.top: findBar.bottom
-        anchors.topMargin: Style.space(6)
-        anchors.bottom: statusBar.top
-        anchors.bottomMargin: Style.space(6)
-        anchors.left: parent.left
-        anchors.right: parent.right
-        radius: Math.min(6, Style.cornerRadius)
-        color: Util.alpha(Commons.Color.background, 0.72)
-        border.width: Style.spacing.hairline
-        border.color: editor.activeFocus ? Util.alpha(root.accentColor, 0.65) : Util.alpha(root.contentForeground, 0.16)
-        clip: true
-
-        Row {
-          anchors.fill: parent
-
-          // Left Selection Gutter (hover shows ↗; click selects entire line)
-          Item {
-            id: gutterClip
-            width: Style.space(48)
-            height: parent.height
-            clip: true
-
-            Rectangle {
+            // Invisible Drag proxy carrying text/plain over Wayland
+            Item {
+              id: dragProxy
               anchors.fill: parent
-              color: Util.alpha(root.contentForeground, 0.04)
-            }
-
-            Rectangle {
-              anchors.right: parent.right
-              anchors.top: parent.top
-              anchors.bottom: parent.bottom
-              width: Style.spacing.hairline
-              color: Util.alpha(root.contentForeground, 0.14)
-            }
-
-            Repeater {
-              model: root.lineMetrics
-
-              Rectangle {
-                id: gutterRow
-                required property var modelData
-                readonly property int lineIdx: modelData.line
-                readonly property int selMin: root.selectedLineA < 0 ? -1 : Math.min(root.selectedLineA, root.selectedLineB)
-                readonly property int selMax: root.selectedLineA < 0 ? -1 : Math.max(root.selectedLineA, root.selectedLineB)
-                readonly property bool isSel: selMin >= 0 && lineIdx >= selMin && lineIdx <= selMax
-                readonly property bool isHot: root.hoveredGutterLine === lineIdx
-
-                x: 0
-                y: modelData.y - editorFlick.contentY
-                width: gutterClip.width - Style.spacing.hairline
-                height: modelData.height
-                color: (isSel || isHot) ? Util.alpha(root.accentColor, isSel ? 0.24 : 0.14) : "transparent"
-
-                Text {
-                  textFormat: Text.PlainText
-                  renderType: Text.NativeRendering
-                  text: gutterRow.isHot ? "↗ " + (gutterRow.lineIdx + 1) : String(gutterRow.lineIdx + 1)
-                  color: (gutterRow.isSel || gutterRow.isHot) ? root.accentColor : root.contentMuted
-                  font.family: root.monoFontFamily
-                  font.pixelSize: Math.max(9, root.fontSize - 2)
-                  font.bold: gutterRow.isSel || gutterRow.isHot
-                  anchors.right: parent.right
-                  anchors.rightMargin: Style.space(6)
-                  anchors.top: parent.top
-                }
+              Drag.dragType: Drag.Automatic
+              Drag.supportedActions: Qt.CopyAction
+              Drag.proposedAction: Qt.CopyAction
+              Drag.onDragFinished: {
+                dragProxy.Drag.active = false
+                root.draggingOut = false
+                root.triggerActionFeedback(strings.t("toast.dropped"), root.pasteTint)
               }
             }
 
             MouseArea {
+              id: dragMouse
               anchors.fill: parent
               hoverEnabled: true
               acceptedButtons: Qt.LeftButton
-              cursorShape: Qt.ArrowCursor
-
-              onExited: root.hoveredGutterLine = -1
-
-              onPositionChanged: function(mouse) {
-                var idx = root.lineFromGutterY(mouse.y)
-                root.hoveredGutterLine = idx
-                if (pressed && root.dragAnchorLine >= 0) {
-                  root.selectLines(root.dragAnchorLine, idx)
-                }
-              }
+              cursorShape: Qt.OpenHandCursor
+              property bool armed: false
+              property real pressX: 0
+              property real pressY: 0
 
               onPressed: function(mouse) {
-                var idx = root.lineFromGutterY(mouse.y)
-                root.hoveredGutterLine = idx
-                root.dragAnchorLine = idx
-                root.selectLines(idx, idx)
+                armed = true
+                pressX = mouse.x
+                pressY = mouse.y
               }
 
-              onReleased: function(mouse) {
-                if (root.dragAnchorLine < 0) return
-                var idx = root.lineFromGutterY(mouse.y)
-                var copied = root.selectLines(root.dragAnchorLine, idx)
-                root.dragAnchorLine = -1
-                if (root.quickCopy && copied.length > 0) {
-                  root.copyToClipboard(copied)
-                  root.showToast(strings.t("toast.copied"))
-                  quickCloseTimer.restart()
-                }
+              onPositionChanged: function(mouse) {
+                if (!armed || !pressed) return
+                if (Math.abs(mouse.x - pressX) + Math.abs(mouse.y - pressY) < 6) return
+                armed = false
+                var payload = root.textForDragOrCopy()
+                if (!payload || payload.length === 0) return
+                dragProxy.Drag.mimeData = ({ "text/plain": payload })
+                root.draggingOut = true
+                dragProxy.Drag.active = true
               }
 
-              onCanceled: root.dragAnchorLine = -1
-
-              onDoubleClicked: function(mouse) {
-                var idx = root.lineFromGutterY(mouse.y)
-                var copied = root.selectLines(idx, idx)
-                if (copied.length > 0) {
-                  root.copyToClipboard(copied)
-                  root.showToast(strings.t("toast.lineCopied"))
-                }
-              }
-            }
-          }
-
-          // Scrollable Multi-Line Editor
-          Flickable {
-            id: editorFlick
-            width: parent.width - gutterClip.width
-            height: parent.height
-            contentWidth: root.wordWrap ? width : Math.max(width, editor.contentWidth + Style.space(20))
-            contentHeight: Math.max(height, editor.contentHeight + Style.space(20))
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-
-            TextEdit {
-              id: editor
-              width: root.wordWrap ? editorFlick.width : Math.max(editorFlick.width, contentWidth + Style.space(20))
-              height: Math.max(editorFlick.height, contentHeight + Style.space(20))
-              padding: Style.space(8)
-              color: root.contentForeground
-              selectionColor: Util.alpha(root.accentColor, 0.35)
-              selectedTextColor: root.contentForeground
-              font.family: root.monoFontFamily
-              font.pixelSize: root.fontSize
-              renderType: TextEdit.NativeRendering
-              wrapMode: root.wordWrap ? TextEdit.Wrap : TextEdit.NoWrap
-              selectByMouse: true
-              focus: true
-
-              Text {
-                textFormat: Text.PlainText
-                renderType: Text.NativeRendering
-                visible: editor.text.length === 0
-                text: strings.t("editor.placeholder")
-                color: root.contentMuted
-                opacity: 0.65
-                font: editor.font
-                anchors.left: parent.left
-                anchors.top: parent.top
-                anchors.margins: editor.padding
-              }
-
-              onTextChanged: {
-                if (!root.stateLoaded) return
-                root.selectedLineA = -1
-                root.selectedLineB = -1
-                root.syncActiveTabContentFromEditor()
-                root.updateCursorStats()
-                root.scheduleSave()
-                Qt.callLater(root.recomputeLineMetrics)
-              }
-
-              onWidthChanged: Qt.callLater(root.recomputeLineMetrics)
-              onCursorPositionChanged: root.updateCursorStats()
-              onSelectionStartChanged: root.updateCursorStats()
-              onSelectionEndChanged: root.updateCursorStats()
-              onCursorRectangleChanged: root.ensureCursorVisible()
-
-              Keys.onPressed: function(event) {
-                if (event.key === Qt.Key_Escape) {
-                  if (root.pendingCloseTabId !== "") {
-                    root.pendingCloseTabId = ""
-                  } else if (root.caseMenuOpen) {
-                    root.caseMenuOpen = false
-                  } else if (root.findOpen) {
-                    root.toggleFind(false)
-                  } else {
-                    root.close()
-                  }
-                  event.accepted = true
-                  return
-                }
-                if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_S) {
-                  root.saveActiveTabTxt()
-                  event.accepted = true
-                  return
-                }
-                if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_F) {
-                  root.toggleFind(true)
-                  event.accepted = true
-                  return
-                }
-                if (event.key === Qt.Key_Tab) {
-                  var s = editor.selectionStart
-                  var e = editor.selectionEnd
-                  if (e > s) editor.remove(s, e)
-                  editor.insert(s, "    ")
-                  event.accepted = true
-                }
+              onReleased: armed = false
+              onCanceled: {
+                armed = false
+                root.draggingOut = false
               }
             }
           }
         }
 
-        // Transient Toast inside Editor
-        Rectangle {
-          visible: root.toastText !== ""
+        // ---- Case Transform Strip (AA) ----
+        Row {
+          id: caseStrip
+          visible: root.caseMenuOpen
+          anchors.top: editStrip.bottom
+          anchors.topMargin: visible ? Style.space(5) : 0
+          anchors.left: parent.left
           anchors.right: parent.right
-          anchors.bottom: parent.bottom
-          anchors.margins: Style.space(8)
-          width: toastLabel.implicitWidth + Style.space(16)
-          height: toastLabel.implicitHeight + Style.space(8)
-          radius: Math.min(5, Style.cornerRadius)
-          color: Commons.Color.popups.background
+          height: visible ? implicitHeight : 0
+          spacing: Style.space(4)
+
+          Button {
+            text: strings.t("case.upper")
+            bordered: true
+            fontSize: Style.font.caption
+            horizontalPadding: Style.space(8)
+            verticalPadding: Style.space(3)
+            foreground: root.contentForeground
+            accent: root.accentColor
+            onClicked: root.applyCaseMode("upper")
+          }
+          Button {
+            text: strings.t("case.lower")
+            bordered: true
+            fontSize: Style.font.caption
+            horizontalPadding: Style.space(8)
+            verticalPadding: Style.space(3)
+            foreground: root.contentForeground
+            accent: root.accentColor
+            onClicked: root.applyCaseMode("lower")
+          }
+          Button {
+            text: strings.t("case.title")
+            bordered: true
+            fontSize: Style.font.caption
+            horizontalPadding: Style.space(8)
+            verticalPadding: Style.space(3)
+            foreground: root.contentForeground
+            accent: root.accentColor
+            onClicked: root.applyCaseMode("title")
+          }
+          Button {
+            text: strings.t("case.trim")
+            bordered: true
+            fontSize: Style.font.caption
+            horizontalPadding: Style.space(8)
+            verticalPadding: Style.space(3)
+            foreground: root.contentForeground
+            accent: root.accentColor
+            onClicked: root.applyCaseMode("trim")
+          }
+        }
+
+        // ---- Multi-Tab Bar ----
+        Item {
+          id: tabBar
+          anchors.top: caseStrip.bottom
+          anchors.topMargin: Style.space(5)
+          anchors.left: parent.left
+          anchors.right: parent.right
+          height: Style.space(28)
+
+          Flickable {
+            id: tabsFlick
+            anchors.left: parent.left
+            anchors.right: addTabBtn.left
+            anchors.rightMargin: Style.space(4)
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            contentWidth: tabsRow.implicitWidth
+            clip: true
+            interactive: contentWidth > width
+
+            Row {
+              id: tabsRow
+              height: tabsFlick.height
+              spacing: Style.space(4)
+
+              Repeater {
+                model: root.tabs
+
+                Rectangle {
+                  id: tabItem
+                  required property var modelData
+                  readonly property bool isActive: modelData.id === root.activeTabId
+                  readonly property bool isRenaming: modelData.id === root.renamingTabId
+
+                  height: tabsRow.height
+                  width: isRenaming
+                    ? Style.space(115)
+                    : Math.max(Style.space(76), Math.min(Style.space(150), tabLabel.implicitWidth + (root.tabs.length > 1 ? Style.space(34) : Style.space(20))))
+                  radius: Math.min(4, Style.cornerRadius)
+                  color: isActive ? Util.alpha(root.accentColor, 0.22) : Util.alpha(root.contentForeground, 0.06)
+                  border.width: Style.spacing.hairline
+                  border.color: isActive ? Util.alpha(root.accentColor, 0.70) : Util.alpha(root.contentForeground, 0.16)
+
+                  Behavior on color {
+                    ColorAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic }
+                  }
+
+                  // Animated active underline indicator
+                  Rectangle {
+                    anchors.bottom: parent.bottom
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: tabItem.isActive ? parent.width - Style.space(10) : 0
+                    height: 2
+                    radius: 1
+                    color: root.accentColor
+                    Behavior on width {
+                      NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic }
+                    }
+                  }
+
+                  MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.switchTab(tabItem.modelData.id)
+                    onDoubleClicked: {
+                      root.renamingTabId = tabItem.modelData.id
+                      Qt.callLater(function() {
+                        renameInput.forceActiveFocus()
+                        renameInput.selectAll()
+                      })
+                    }
+                  }
+
+                  Text {
+                    id: tabLabel
+                    visible: !tabItem.isRenaming
+                    textFormat: Text.PlainText
+                    renderType: Text.NativeRendering
+                    text: tabItem.modelData.title
+                    color: tabItem.isActive ? root.contentForeground : root.contentMuted
+                    font.family: root.contentFontFamily
+                    font.pixelSize: Style.font.caption
+                    font.bold: tabItem.isActive
+                    elide: Text.ElideRight
+                    anchors.left: parent.left
+                    anchors.leftMargin: Style.space(8)
+                    anchors.right: closeTabBtn.visible ? closeTabBtn.left : parent.right
+                    anchors.rightMargin: Style.space(4)
+                    anchors.verticalCenter: parent.verticalCenter
+                  }
+
+                  TextField {
+                    id: renameInput
+                    visible: tabItem.isRenaming
+                    anchors.fill: parent
+                    anchors.margins: Style.space(2)
+                    text: tabItem.modelData.title
+                    font.pixelSize: Style.font.caption
+                    horizontalPadding: Style.space(4)
+                    verticalPadding: Style.space(1)
+                    foreground: root.contentForeground
+                    accent: root.accentColor
+                    onAccepted: root.commitRenameTab(tabItem.modelData.id, text)
+                    Keys.onEscapePressed: {
+                      root.renamingTabId = ""
+                      editor.forceActiveFocus()
+                    }
+                    onActiveFocusChanged: {
+                      if (!activeFocus && tabItem.isRenaming) root.commitRenameTab(tabItem.modelData.id, text)
+                    }
+                  }
+
+                  Text {
+                    id: closeTabBtn
+                    visible: !tabItem.isRenaming && root.tabs.length > 1
+                    textFormat: Text.PlainText
+                    renderType: Text.NativeRendering
+                    text: "×"
+                    color: closeMouse.containsMouse ? root.urgentColor : root.contentMuted
+                    font.pixelSize: Style.font.body
+                    scale: closeMouse.containsMouse ? 1.15 : 1.0
+                    anchors.right: parent.right
+                    anchors.rightMargin: Style.space(6)
+                    anchors.verticalCenter: parent.verticalCenter
+                    Behavior on scale {
+                      NumberAnimation { duration: Style.duration(100); easing.type: Easing.OutCubic }
+                    }
+
+                    MouseArea {
+                      id: closeMouse
+                      anchors.fill: parent
+                      anchors.margins: -Style.space(4)
+                      hoverEnabled: true
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: root.requestCloseTab(tabItem.modelData.id)
+                    }
+                  }
+                }
+              }
+            }
+          }
+
+          PanelActionButton {
+            id: addTabBtn
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            iconText: "󰐕"
+            tooltipText: strings.t("tab.add")
+            foreground: root.accentColor
+            onClicked: root.addTab()
+          }
+        }
+
+        // ---- Inline Close-Tab Confirmation ----
+        Rectangle {
+          id: confirmBar
+          visible: root.pendingCloseTabId !== ""
+          anchors.top: tabBar.bottom
+          anchors.topMargin: visible ? Style.space(5) : 0
+          anchors.left: parent.left
+          anchors.right: parent.right
+          height: visible ? Style.space(30) : 0
+          radius: Math.min(4, Style.cornerRadius)
+          color: Util.alpha(root.urgentColor, 0.22)
           border.width: Style.spacing.hairline
-          border.color: root.accentColor
+          border.color: Util.alpha(root.urgentColor, 0.55)
 
           Text {
-            id: toastLabel
             textFormat: Text.PlainText
             renderType: Text.NativeRendering
-            anchors.centerIn: parent
-            text: root.toastText
-            color: root.accentColor
+            text: {
+              var name = ""
+              for (var i = 0; i < root.tabs.length; i++) {
+                if (root.tabs[i].id === root.pendingCloseTabId) { name = root.tabs[i].title; break }
+              }
+              return strings.t("tab.closeConfirm").arg(name)
+            }
+            color: root.contentForeground
             font.family: root.contentFontFamily
             font.pixelSize: Style.font.caption
-            font.bold: true
+            anchors.left: parent.left
+            anchors.leftMargin: Style.space(8)
+            anchors.right: confirmBtns.left
+            anchors.rightMargin: Style.space(6)
+            anchors.verticalCenter: parent.verticalCenter
+            elide: Text.ElideRight
+          }
+
+          Row {
+            id: confirmBtns
+            anchors.right: parent.right
+            anchors.rightMargin: Style.space(6)
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(4)
+
+            Button {
+              text: strings.t("action.cancel")
+              bordered: true
+              fontSize: Style.font.caption
+              horizontalPadding: Style.space(6)
+              verticalPadding: Style.space(2)
+              foreground: root.contentForeground
+              onClicked: root.pendingCloseTabId = ""
+            }
+
+            Button {
+              text: strings.t("action.close")
+              bordered: true
+              fontSize: Style.font.caption
+              horizontalPadding: Style.space(6)
+              verticalPadding: Style.space(2)
+              foreground: root.urgentColor
+              accent: root.urgentColor
+              onClicked: root.confirmCloseTab(root.pendingCloseTabId)
+            }
+          }
+        }
+
+        // ---- Inline Find Bar (Ctrl+F) ----
+        Item {
+          id: findBar
+          visible: root.findOpen
+          anchors.top: confirmBar.bottom
+          anchors.topMargin: visible ? Style.space(5) : 0
+          anchors.left: parent.left
+          anchors.right: parent.right
+          height: visible ? Math.max(Style.space(28), findField.implicitHeight) : 0
+
+          TextField {
+            id: findField
+            anchors.left: parent.left
+            anchors.right: findBtns.left
+            anchors.rightMargin: Style.space(4)
+            anchors.verticalCenter: parent.verticalCenter
+            placeholderText: strings.t("find.placeholder")
+            font.pixelSize: Style.font.caption
+            verticalPadding: Style.space(3)
+            foreground: root.contentForeground
+            accent: root.accentColor
+            onAccepted: root.runFind(false)
+            Keys.onEscapePressed: root.toggleFind(false)
+          }
+
+          Row {
+            id: findBtns
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(3)
+
+            Button {
+              text: strings.t("find.case")
+              active: root.findCaseSensitive
+              bordered: true
+              fontSize: Style.font.caption
+              horizontalPadding: Style.space(6)
+              verticalPadding: Style.space(3)
+              foreground: root.contentForeground
+              accent: root.accentColor
+              onClicked: root.findCaseSensitive = !root.findCaseSensitive
+            }
+            Button {
+              text: "↑"
+              bordered: true
+              fontSize: Style.font.caption
+              horizontalPadding: Style.space(6)
+              verticalPadding: Style.space(3)
+              foreground: root.contentForeground
+              onClicked: root.runFind(true)
+            }
+            Button {
+              text: "↓"
+              bordered: true
+              fontSize: Style.font.caption
+              horizontalPadding: Style.space(6)
+              verticalPadding: Style.space(3)
+              foreground: root.contentForeground
+              onClicked: root.runFind(false)
+            }
+            Button {
+              text: "✕"
+              bordered: true
+              fontSize: Style.font.caption
+              horizontalPadding: Style.space(6)
+              verticalPadding: Style.space(3)
+              foreground: root.contentForeground
+              onClicked: root.toggleFind(false)
+            }
+          }
+        }
+
+        // ---- Main Editor + Windows-Style Left Margin Gutter ----
+        Rectangle {
+          id: editorBox
+          anchors.top: findBar.bottom
+          anchors.topMargin: Style.space(5)
+          anchors.bottom: statusBar.top
+          anchors.bottomMargin: Style.space(5)
+          anchors.left: parent.left
+          anchors.right: parent.right
+          radius: Math.min(6, Style.cornerRadius)
+          color: Util.alpha(Commons.Color.background, Math.min(0.82, root.bgOpacity * 0.72))
+          border.width: Style.spacing.hairline
+          border.color: editor.activeFocus
+            ? Qt.tint(Util.alpha(root.accentColor, 0.65), Util.alpha(root.actionFlashColor, root.actionFlashStrength * 0.85))
+            : Util.alpha(root.contentForeground, 0.22)
+          clip: true
+
+          Behavior on color {
+            ColorAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic }
+          }
+
+          Row {
+            anchors.fill: parent
+
+            // Left Selection Gutter (hover shows ↗; click selects entire line)
+            Item {
+              id: gutterClip
+              width: Style.space(48)
+              height: parent.height
+              clip: true
+
+              Rectangle {
+                anchors.fill: parent
+                color: Util.alpha(Commons.Color.background, Math.min(0.85, root.bgOpacity * 0.45))
+              }
+
+              Rectangle {
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: Style.spacing.hairline
+                color: Util.alpha(root.contentForeground, 0.16)
+              }
+
+              Repeater {
+                model: root.lineMetrics
+
+                Rectangle {
+                  id: gutterRow
+                  required property var modelData
+                  readonly property int lineIdx: modelData.line
+                  readonly property int selMin: root.selectedLineA < 0 ? -1 : Math.min(root.selectedLineA, root.selectedLineB)
+                  readonly property int selMax: root.selectedLineA < 0 ? -1 : Math.max(root.selectedLineA, root.selectedLineB)
+                  readonly property bool isSel: selMin >= 0 && lineIdx >= selMin && lineIdx <= selMax
+                  readonly property bool isHot: root.hoveredGutterLine === lineIdx
+
+                  x: 0
+                  y: modelData.y - editorFlick.contentY
+                  width: gutterClip.width - Style.spacing.hairline
+                  height: modelData.height
+                  color: (isSel || isHot) ? Util.alpha(root.accentColor, isSel ? 0.30 : 0.16) : "transparent"
+
+                  Behavior on color {
+                    ColorAnimation { duration: Style.duration(110); easing.type: Easing.OutCubic }
+                  }
+
+                  Text {
+                    textFormat: Text.PlainText
+                    renderType: Text.NativeRendering
+                    text: gutterRow.isHot ? "↗ " + (gutterRow.lineIdx + 1) : String(gutterRow.lineIdx + 1)
+                    color: (gutterRow.isSel || gutterRow.isHot) ? root.accentColor : root.contentMuted
+                    font.family: root.monoFontFamily
+                    font.pixelSize: Math.max(9, root.fontSize - 2)
+                    font.bold: gutterRow.isSel || gutterRow.isHot
+                    anchors.right: parent.right
+                    anchors.rightMargin: gutterRow.isHot ? Style.space(4) : Style.space(6)
+                    anchors.top: parent.top
+                    Behavior on anchors.rightMargin {
+                      NumberAnimation { duration: Style.duration(90); easing.type: Easing.OutCubic }
+                    }
+                  }
+                }
+              }
+
+              MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                acceptedButtons: Qt.LeftButton
+                cursorShape: Qt.ArrowCursor
+
+                onExited: root.hoveredGutterLine = -1
+
+                onPositionChanged: function(mouse) {
+                  var idx = root.lineFromGutterY(mouse.y)
+                  root.hoveredGutterLine = idx
+                  if (pressed && root.dragAnchorLine >= 0) {
+                    root.selectLines(root.dragAnchorLine, idx)
+                  }
+                }
+
+                onPressed: function(mouse) {
+                  root.contextMenuOpen = false
+                  var idx = root.lineFromGutterY(mouse.y)
+                  root.hoveredGutterLine = idx
+                  root.dragAnchorLine = idx
+                  root.selectLines(idx, idx)
+                }
+
+                onReleased: function(mouse) {
+                  if (root.dragAnchorLine < 0) return
+                  var idx = root.lineFromGutterY(mouse.y)
+                  var copied = root.selectLines(root.dragAnchorLine, idx)
+                  root.dragAnchorLine = -1
+                  if (root.quickCopy && copied.length > 0) {
+                    root.copyToClipboard(copied)
+                    root.triggerActionFeedback(strings.t("toast.copied"), root.copyTint)
+                  }
+                }
+
+                onCanceled: root.dragAnchorLine = -1
+
+                onDoubleClicked: function(mouse) {
+                  var idx = root.lineFromGutterY(mouse.y)
+                  var copied = root.selectLines(idx, idx)
+                  if (copied.length > 0) {
+                    root.copyToClipboard(copied)
+                    root.triggerActionFeedback(strings.t("toast.lineCopied"), root.copyTint)
+                  }
+                }
+              }
+            }
+
+            // Scrollable Multi-Line Editor (100% Opaque Text!)
+            Flickable {
+              id: editorFlick
+              width: parent.width - gutterClip.width
+              height: parent.height
+              contentWidth: root.wordWrap ? width : Math.max(width, editor.contentWidth + Style.space(20))
+              contentHeight: Math.max(height, editor.contentHeight + Style.space(20))
+              clip: true
+              boundsBehavior: Flickable.StopAtBounds
+
+              TextEdit {
+                id: editor
+                width: root.wordWrap ? editorFlick.width : Math.max(editorFlick.width, contentWidth + Style.space(20))
+                height: Math.max(editorFlick.height, contentHeight + Style.space(20))
+                padding: Style.space(8)
+                color: root.contentForeground
+                opacity: 1.0
+                selectionColor: Util.alpha(root.accentColor, 0.38)
+                selectedTextColor: root.contentForeground
+                font.family: root.monoFontFamily
+                font.pixelSize: root.fontSize
+                renderType: TextEdit.NativeRendering
+                wrapMode: root.wordWrap ? TextEdit.Wrap : TextEdit.NoWrap
+                selectByMouse: true
+                focus: true
+
+                Text {
+                  textFormat: Text.PlainText
+                  renderType: Text.NativeRendering
+                  visible: editor.text.length === 0
+                  text: strings.t("editor.placeholder")
+                  color: root.contentMuted
+                  opacity: 0.72
+                  font: editor.font
+                  anchors.left: parent.left
+                  anchors.top: parent.top
+                  anchors.margins: editor.padding
+                }
+
+                // Right-click context menu & Middle-click instant paste
+                MouseArea {
+                  anchors.fill: parent
+                  acceptedButtons: Qt.RightButton | Qt.MiddleButton
+                  onPressed: function(mouse) {
+                    if (mouse.button === Qt.MiddleButton) {
+                      var clickPos = editor.positionAt(mouse.x, mouse.y)
+                      root.actionPasteAt(clickPos)
+                      mouse.accepted = true
+                    } else if (mouse.button === Qt.RightButton) {
+                      root.contextMenuX = Math.max(4, Math.min(editorBox.width - Style.space(148), gutterClip.width + mouse.x - editorFlick.contentX))
+                      root.contextMenuY = Math.max(4, Math.min(editorBox.height - Style.space(215), mouse.y - editorFlick.contentY))
+                      root.contextMenuOpen = true
+                      mouse.accepted = true
+                    }
+                  }
+                }
+
+                onTextChanged: {
+                  if (!root.stateLoaded) return
+                  root.selectedLineA = -1
+                  root.selectedLineB = -1
+                  root.syncActiveTabContentFromEditor()
+                  root.updateCursorStats()
+                  root.scheduleSave()
+                  Qt.callLater(root.recomputeLineMetrics)
+                }
+
+                onWidthChanged: Qt.callLater(root.recomputeLineMetrics)
+                onCursorPositionChanged: root.updateCursorStats()
+                onSelectionStartChanged: root.updateCursorStats()
+                onSelectionEndChanged: root.updateCursorStats()
+                onCursorRectangleChanged: root.ensureCursorVisible()
+
+                Keys.onPressed: function(event) {
+                  if (event.key === Qt.Key_Escape) {
+                    if (root.contextMenuOpen) root.contextMenuOpen = false
+                    else if (root.pendingCloseTabId !== "") root.pendingCloseTabId = ""
+                    else if (root.caseMenuOpen) root.caseMenuOpen = false
+                    else if (root.findOpen) root.toggleFind(false)
+                    event.accepted = true
+                    return
+                  }
+                  if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_S) {
+                    root.saveActiveTabTxt()
+                    event.accepted = true
+                    return
+                  }
+                  if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_F) {
+                    root.toggleFind(true)
+                    event.accepted = true
+                    return
+                  }
+                  if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_C && editor.selectionEnd > editor.selectionStart) {
+                    root.actionCopy()
+                    event.accepted = true
+                    return
+                  }
+                  if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_X && editor.selectionEnd > editor.selectionStart) {
+                    root.actionCut()
+                    event.accepted = true
+                    return
+                  }
+                  if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_V) {
+                    root.actionPasteAt(-1)
+                    event.accepted = true
+                    return
+                  }
+                  if (event.key === Qt.Key_Tab) {
+                    var s = editor.selectionStart
+                    var e = editor.selectionEnd
+                    if (e > s) editor.remove(s, e)
+                    editor.insert(s, "    ")
+                    event.accepted = true
+                  }
+                }
+              }
+            }
+          }
+
+          // Floating Right-Click Context Menu inside Editor
+          Rectangle {
+            visible: root.contextMenuOpen
+            x: root.contextMenuX
+            y: root.contextMenuY
+            width: Style.space(142)
+            height: ctxCol.implicitHeight + Style.space(8)
+            radius: Math.min(6, Style.cornerRadius)
+            color: Util.alpha(Commons.Color.popups.background, 0.96)
+            border.width: Style.spacing.hairline
+            border.color: root.accentColor
+            z: 25
+
+            Column {
+              id: ctxCol
+              anchors.fill: parent
+              anchors.margins: Style.space(4)
+              spacing: Style.space(2)
+
+              Button { width: parent.width; leftAlign: true; text: "❐ " + strings.t("edit.copy"); fontSize: Style.font.caption; verticalPadding: Style.space(3); foreground: root.copyTint; onClicked: root.actionCopy() }
+              Button { width: parent.width; leftAlign: true; text: "✂ " + strings.t("edit.cut"); fontSize: Style.font.caption; verticalPadding: Style.space(3); foreground: root.cutTint; onClicked: root.actionCut() }
+              Button { width: parent.width; leftAlign: true; text: "📋 " + strings.t("edit.paste"); fontSize: Style.font.caption; verticalPadding: Style.space(3); foreground: root.pasteTint; onClicked: root.actionPasteAt(-1) }
+              Button { width: parent.width; leftAlign: true; text: "✕ " + strings.t("edit.delete"); fontSize: Style.font.caption; verticalPadding: Style.space(3); foreground: root.deleteTint; onClicked: root.actionDelete() }
+              Button { width: parent.width; leftAlign: true; text: "↗ " + strings.t("edit.selectLine"); fontSize: Style.font.caption; verticalPadding: Style.space(3); foreground: root.contentForeground; onClicked: root.actionSelectCurrentLine() }
+              Button {
+                width: parent.width; leftAlign: true; text: strings.t("edit.selectAll"); fontSize: Style.font.caption; verticalPadding: Style.space(3); foreground: root.contentForeground
+                onClicked: { root.contextMenuOpen = false; editor.selectAll(); editor.forceActiveFocus() }
+              }
+              Button { width: parent.width; leftAlign: true; text: strings.t("case.upper"); fontSize: Style.font.caption; verticalPadding: Style.space(3); foreground: root.accentColor; onClicked: root.applyCaseMode("upper") }
+            }
+          }
+
+          // Animated Color-Coded Toast Notification
+          Rectangle {
+            id: toastPill
+            visible: opacity > 0.01
+            opacity: root.toastText !== "" ? 1 : 0
+            scale: root.toastText !== "" ? 1.0 : 0.92
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: Style.space(8)
+            width: toastLabel.implicitWidth + Style.space(18)
+            height: toastLabel.implicitHeight + Style.space(8)
+            radius: Math.min(5, Style.cornerRadius)
+            color: Util.alpha(Commons.Color.popups.background, 0.94)
+            border.width: Style.spacing.hairline
+            border.color: root.toastColor
+            z: 20
+
+            Behavior on opacity {
+              NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic }
+            }
+            Behavior on scale {
+              NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic }
+            }
+
+            Text {
+              id: toastLabel
+              textFormat: Text.PlainText
+              renderType: Text.NativeRendering
+              anchors.centerIn: parent
+              text: root.toastText
+              color: root.toastColor
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.caption
+              font.bold: true
+            }
+          }
+        }
+
+        // ---- Bottom Status Bar ----
+        Item {
+          id: statusBar
+          anchors.bottom: parent.bottom
+          anchors.left: parent.left
+          anchors.right: parent.right
+          height: Math.max(Style.space(22), statusRight.implicitHeight)
+
+          Row {
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(6)
+
+            Text {
+              textFormat: Text.PlainText
+              renderType: Text.NativeRendering
+              text: strings.t("status.lineCol").arg(root.cursorLine).arg(root.cursorCol)
+              color: root.contentMuted
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.caption
+            }
+
+            Text {
+              visible: root.selectionCount > 0
+              textFormat: Text.PlainText
+              renderType: Text.NativeRendering
+              text: "· " + strings.t("status.selected").arg(root.selectionCount)
+              color: root.accentColor
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.caption
+              font.bold: true
+            }
+
+            Text {
+              textFormat: Text.PlainText
+              renderType: Text.NativeRendering
+              text: "· " + strings.tn("status.lines", root.totalLineCount).arg(root.totalLineCount)
+              color: root.contentMuted
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.caption
+            }
+          }
+
+          Row {
+            id: statusRight
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(4)
+
+            Button {
+              text: strings.t("status.wrap")
+              active: root.wordWrap
+              bordered: true
+              fontSize: Style.font.caption
+              horizontalPadding: Style.space(6)
+              verticalPadding: Style.space(2)
+              foreground: root.contentForeground
+              accent: root.accentColor
+              onClicked: {
+                root.wordWrap = !root.wordWrap
+                root.scheduleSave()
+                Qt.callLater(root.recomputeLineMetrics)
+              }
+            }
+
+            Button {
+              text: "A-"
+              bordered: true
+              fontSize: Style.font.caption
+              horizontalPadding: Style.space(5)
+              verticalPadding: Style.space(2)
+              foreground: root.contentForeground
+              onClicked: {
+                root.fontSize = Math.max(10, root.fontSize - 1)
+                root.scheduleSave()
+                Qt.callLater(root.recomputeLineMetrics)
+              }
+            }
+
+            Button {
+              text: "A+"
+              bordered: true
+              fontSize: Style.font.caption
+              horizontalPadding: Style.space(5)
+              verticalPadding: Style.space(2)
+              foreground: root.contentForeground
+              onClicked: {
+                root.fontSize = Math.min(24, root.fontSize + 1)
+                root.scheduleSave()
+                Qt.callLater(root.recomputeLineMetrics)
+              }
+            }
+
+            Text {
+              textFormat: Text.PlainText
+              renderType: Text.NativeRendering
+              text: root.dirtySave ? strings.t("status.saving") : strings.t("status.saved")
+              color: root.dirtySave ? root.cutTint : root.pasteTint
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.caption
+              font.bold: true
+              anchors.verticalCenter: parent.verticalCenter
+              Behavior on color {
+                ColorAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic }
+              }
+            }
           }
         }
       }
 
-      // ---- Bottom Status Bar ----
+      // Bottom-Right Resize Grip
       Item {
-        id: statusBar
-        anchors.bottom: parent.bottom
-        anchors.left: parent.left
+        id: resizeGrip
         anchors.right: parent.right
-        height: Math.max(Style.space(22), statusRight.implicitHeight)
+        anchors.bottom: parent.bottom
+        width: Style.space(16)
+        height: Style.space(16)
+        z: 30
 
-        Row {
-          anchors.left: parent.left
-          anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.space(6)
-
-          Text {
-            textFormat: Text.PlainText
-            renderType: Text.NativeRendering
-            text: strings.t("status.lineCol").arg(root.cursorLine).arg(root.cursorCol)
-            color: root.contentMuted
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.caption
-          }
-
-          Text {
-            visible: root.selectionCount > 0
-            textFormat: Text.PlainText
-            renderType: Text.NativeRendering
-            text: "· " + strings.t("status.selected").arg(root.selectionCount)
-            color: root.accentColor
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.caption
-            font.bold: true
-          }
-
-          Text {
-            textFormat: Text.PlainText
-            renderType: Text.NativeRendering
-            text: "· " + strings.tn("status.lines", root.totalLineCount).arg(root.totalLineCount)
-            color: root.contentMuted
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.caption
-          }
+        Text {
+          textFormat: Text.PlainText
+          text: "◢"
+          color: resizeMouse.containsMouse ? root.accentColor : root.contentMuted
+          font.pixelSize: 10
+          anchors.right: parent.right
+          anchors.bottom: parent.bottom
+          anchors.margins: 2
         }
 
-        Row {
-          id: statusRight
-          anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.space(4)
+        MouseArea {
+          id: resizeMouse
+          anchors.fill: parent
+          hoverEnabled: true
+          cursorShape: Qt.SizeFDiagCursor
+          property real startX: 0
+          property real startY: 0
+          property real origW: 0
+          property real origH: 0
 
-          Button {
-            text: strings.t("status.wrap")
-            active: root.wordWrap
-            bordered: true
-            fontSize: Style.font.caption
-            horizontalPadding: Style.space(6)
-            verticalPadding: Style.space(2)
-            foreground: root.contentForeground
-            accent: root.accentColor
-            onClicked: {
-              root.wordWrap = !root.wordWrap
-              root.scheduleSave()
-              Qt.callLater(root.recomputeLineMetrics)
-            }
+          onPressed: function(mouse) {
+            var pt = mapToItem(overlayWin.contentItem, mouse.x, mouse.y)
+            startX = pt.x
+            startY = pt.y
+            origW = card.width
+            origH = card.height
           }
-
-          Button {
-            text: "A-"
-            bordered: true
-            fontSize: Style.font.caption
-            horizontalPadding: Style.space(5)
-            verticalPadding: Style.space(2)
-            foreground: root.contentForeground
-            onClicked: {
-              root.fontSize = Math.max(10, root.fontSize - 1)
-              root.scheduleSave()
-              Qt.callLater(root.recomputeLineMetrics)
-            }
+          onPositionChanged: function(mouse) {
+            if (!pressed) return
+            var pt = mapToItem(overlayWin.contentItem, mouse.x, mouse.y)
+            root.cardWidth = Math.max(360, Math.min(overlayWin.screenW - card.x - 8, origW + (pt.x - startX)))
+            root.cardHeight = Math.max(280, Math.min(overlayWin.screenH - card.y - 8, origH + (pt.y - startY)))
           }
-
-          Button {
-            text: "A+"
-            bordered: true
-            fontSize: Style.font.caption
-            horizontalPadding: Style.space(5)
-            verticalPadding: Style.space(2)
-            foreground: root.contentForeground
-            onClicked: {
-              root.fontSize = Math.min(24, root.fontSize + 1)
-              root.scheduleSave()
-              Qt.callLater(root.recomputeLineMetrics)
-            }
-          }
-
-          Text {
-            textFormat: Text.PlainText
-            renderType: Text.NativeRendering
-            text: root.dirtySave ? strings.t("status.saving") : strings.t("status.saved")
-            color: root.dirtySave ? root.accentColor : Commons.Color.accent
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.caption
-            font.bold: true
-            anchors.verticalCenter: parent.verticalCenter
+          onReleased: {
+            root.scheduleSave()
+            Qt.callLater(root.recomputeLineMetrics)
           }
         }
       }
