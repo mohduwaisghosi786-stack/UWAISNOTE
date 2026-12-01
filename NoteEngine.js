@@ -9,6 +9,13 @@ function countLines(text) {
   return lines
 }
 
+function countWords(text) {
+  if (!text) return 0
+  var trimmed = String(text).trim()
+  if (trimmed.length === 0) return 0
+  return trimmed.split(/\s+/).length
+}
+
 function lineRange(text, lineA, lineB) {
   var len = text ? text.length : 0
   if (len === 0) return { start: 0, end: 0 }
@@ -128,8 +135,8 @@ function createDefaultState() {
       bgOpacity: 0.30,
       cardX: -1,
       cardY: -1,
-      cardWidth: 540,
-      cardHeight: 450
+      cardWidth: 600,
+      cardHeight: 465
     }
   }
 }

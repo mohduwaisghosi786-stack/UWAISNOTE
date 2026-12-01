@@ -48,7 +48,7 @@ Panel {
   property real bgOpacity: 0.30
   property real cardX: -1
   property real cardY: -1
-  property real cardWidth: 560
+  property real cardWidth: 600
   property real cardHeight: 465
 
   property bool stateLoaded: false
@@ -57,6 +57,7 @@ Panel {
   property bool findCaseSensitive: false
   property bool caseMenuOpen: false
   property bool guideOpen: false
+  property bool dropHovering: false
   property bool contextMenuOpen: false
   property real contextMenuX: 0
   property real contextMenuY: 0
@@ -88,6 +89,8 @@ Panel {
   property int cursorCol: 1
   property int selectionCount: 0
   property int totalLineCount: 1
+  property int totalWordCount: 0
+  property int totalCharCount: 0
 
   readonly property var anchorWindow: anchorItem ? anchorItem.QsWindow.window : null
   readonly property var targetScreen: (anchorWindow && anchorWindow.screen)
@@ -412,11 +415,49 @@ Panel {
     editor.forceActiveFocus()
   }
 
-  function actionPasteAt(insertPos) {
+  function actionPasteAt(insertPos, usePrimary) {
     contextMenuOpen = false
     pasteInsertPos = typeof insertPos === "number" ? insertPos : -1
+    if (usePrimary) {
+      if (primaryPasteProc.running) return
+      primaryPasteProc.running = true
+      return
+    }
     if (pasteProc.running) return
     pasteProc.running = true
+  }
+
+  function insertDroppedText(payload, insertPos) {
+    if (!payload || payload.length === 0) return
+    var pos = typeof insertPos === "number" ? Math.max(0, Math.min(insertPos, editor.text.length)) : editor.cursorPosition
+    editor.insert(pos, payload)
+    editor.cursorPosition = pos + payload.length
+    syncActiveTabContentFromEditor()
+    scheduleSave()
+    recomputeLineMetrics()
+    triggerActionFeedback(strings.t("toast.droppedIn"), root.pasteTint, "paste")
+    editor.forceActiveFocus()
+  }
+
+  function changeFontSize(delta) {
+    var next = Math.max(10, Math.min(24, fontSize + delta))
+    if (next === fontSize) return
+    fontSize = next
+    scheduleSave()
+    Qt.callLater(recomputeLineMetrics)
+    triggerActionFeedback(strings.t("toast.fontSize").arg(Math.round(fontSize * 10) / 10), root.accentColor, "copy")
+  }
+
+  function actionClearTab() {
+    contextMenuOpen = false
+    if (editor.text.length === 0) return
+    editor.selectAll()
+    editor.remove(0, editor.text.length)
+    syncActiveTabContentFromEditor()
+    scheduleSave()
+    recomputeLineMetrics()
+    triggerActionFeedback(strings.t("toast.cleared"), root.deleteTint, "delete")
+    editor.forceActiveFocus()
   }
 
   function applyPastedText(clipText) {
@@ -603,6 +644,8 @@ Panel {
     cursorCol = lc.col
     selectionCount = Math.max(0, editor.selectionEnd - editor.selectionStart)
     totalLineCount = Engine.countLines(editor.text)
+    totalWordCount = Engine.countWords(editor.text)
+    totalCharCount = editor.text.length
   }
 
   Component.onCompleted: {
@@ -691,6 +734,15 @@ Panel {
   Process {
     id: pasteProc
     command: ["wl-paste", "-n"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.applyPastedText(text)
+    }
+  }
+
+  Process {
+    id: primaryPasteProc
+    command: ["bash", "-c", "wl-paste -p -n 2>/dev/null || wl-paste -n 2>/dev/null"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.applyPastedText(text)
@@ -967,10 +1019,10 @@ Panel {
               tooltipText: strings.t("edit.undo")
               bordered: true
               fontSize: Style.font.caption
-              horizontalPadding: Style.space(6)
+              horizontalPadding: Style.space(5)
               verticalPadding: Style.space(3)
               foreground: root.contentForeground
-              onClicked: { editor.undo(); editor.forceActiveFocus() }
+              onClicked: { editor.undo(); root.triggerActionFeedback(strings.t("toast.undo"), root.accentColor, "copy"); editor.forceActiveFocus() }
             }
 
             Button {
@@ -978,17 +1030,17 @@ Panel {
               tooltipText: strings.t("edit.redo")
               bordered: true
               fontSize: Style.font.caption
-              horizontalPadding: Style.space(6)
+              horizontalPadding: Style.space(5)
               verticalPadding: Style.space(3)
               foreground: root.contentForeground
-              onClicked: { editor.redo(); editor.forceActiveFocus() }
+              onClicked: { editor.redo(); root.triggerActionFeedback(strings.t("toast.redo"), root.accentColor, "copy"); editor.forceActiveFocus() }
             }
 
             Button {
               text: "❐ " + strings.t("edit.copy")
               bordered: true
               fontSize: Style.font.caption
-              horizontalPadding: Style.space(6)
+              horizontalPadding: Style.space(5)
               verticalPadding: Style.space(3)
               foreground: root.copyTint
               accent: root.copyTint
@@ -999,7 +1051,7 @@ Panel {
               text: "✂ " + strings.t("edit.cut")
               bordered: true
               fontSize: Style.font.caption
-              horizontalPadding: Style.space(6)
+              horizontalPadding: Style.space(5)
               verticalPadding: Style.space(3)
               foreground: root.cutTint
               accent: root.cutTint
@@ -1010,18 +1062,18 @@ Panel {
               text: "📋 " + strings.t("edit.paste")
               bordered: true
               fontSize: Style.font.caption
-              horizontalPadding: Style.space(6)
+              horizontalPadding: Style.space(5)
               verticalPadding: Style.space(3)
               foreground: root.pasteTint
               accent: root.pasteTint
-              onClicked: root.actionPasteAt(-1)
+              onClicked: root.actionPasteAt(-1, false)
             }
 
             Button {
               text: "✕ " + strings.t("edit.delete")
               bordered: true
               fontSize: Style.font.caption
-              horizontalPadding: Style.space(6)
+              horizontalPadding: Style.space(5)
               verticalPadding: Style.space(3)
               foreground: root.deleteTint
               accent: root.deleteTint
@@ -1029,11 +1081,23 @@ Panel {
             }
 
             Button {
+              text: strings.t("edit.all")
+              tooltipText: strings.t("edit.allTooltip")
+              bordered: true
+              fontSize: Style.font.caption
+              horizontalPadding: Style.space(5)
+              verticalPadding: Style.space(3)
+              foreground: root.contentForeground
+              accent: root.accentColor
+              onClicked: { editor.selectAll(); root.triggerActionFeedback(strings.t("toast.selectAll"), root.copyTint, "copy"); editor.forceActiveFocus() }
+            }
+
+            Button {
               text: "⏭ " + strings.t("edit.nextLine")
               tooltipText: strings.t("edit.nextLineTooltip")
               bordered: true
               fontSize: Style.font.caption
-              horizontalPadding: Style.space(6)
+              horizontalPadding: Style.space(5)
               verticalPadding: Style.space(3)
               foreground: root.accentColor
               accent: root.accentColor
@@ -1602,7 +1666,7 @@ Panel {
                   onPressed: function(mouse) {
                     root.contextMenuOpen = false
                     if (mouse.button === Qt.MiddleButton) {
-                      root.actionPasteAt(editor.positionAt(mouse.x, mouse.y))
+                      root.actionPasteAt(editor.positionAt(mouse.x, mouse.y), true)
                       mouse.accepted = true
                       return
                     }
@@ -1667,6 +1731,53 @@ Panel {
                     else if (root.pendingCloseTabId !== "") root.pendingCloseTabId = ""
                     else if (root.caseMenuOpen) root.caseMenuOpen = false
                     else if (root.findOpen) root.toggleFind(false)
+                    else root.close()
+                    event.accepted = true
+                    return
+                  }
+                  if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_Z) {
+                    if (event.modifiers & Qt.ShiftModifier) {
+                      editor.redo()
+                      root.triggerActionFeedback(strings.t("toast.redo"), root.accentColor, "copy")
+                    } else {
+                      editor.undo()
+                      root.triggerActionFeedback(strings.t("toast.undo"), root.accentColor, "copy")
+                    }
+                    event.accepted = true
+                    return
+                  }
+                  if ((event.modifiers & Qt.ControlModifier) && (event.key === Qt.Key_R || event.key === Qt.Key_Y)) {
+                    editor.redo()
+                    root.triggerActionFeedback(strings.t("toast.redo"), root.accentColor, "copy")
+                    event.accepted = true
+                    return
+                  }
+                  if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_D) {
+                    root.actionDelete()
+                    event.accepted = true
+                    return
+                  }
+                  if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_A) {
+                    editor.selectAll()
+                    root.triggerActionFeedback(strings.t("toast.selectAll"), root.copyTint, "copy")
+                    event.accepted = true
+                    return
+                  }
+                  if ((event.modifiers & Qt.ControlModifier) && (event.key === Qt.Key_Plus || event.key === Qt.Key_Equal)) {
+                    root.changeFontSize(1)
+                    event.accepted = true
+                    return
+                  }
+                  if ((event.modifiers & Qt.ControlModifier) && (event.key === Qt.Key_Minus || event.key === Qt.Key_Underscore)) {
+                    root.changeFontSize(-1)
+                    event.accepted = true
+                    return
+                  }
+                  if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_0) {
+                    root.fontSize = 13.5
+                    root.scheduleSave()
+                    Qt.callLater(root.recomputeLineMetrics)
+                    root.triggerActionFeedback(strings.t("toast.fontSize").arg("13.5"), root.accentColor, "copy")
                     event.accepted = true
                     return
                   }
@@ -1691,7 +1802,7 @@ Panel {
                     return
                   }
                   if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_V) {
-                    root.actionPasteAt(-1)
+                    root.actionPasteAt(-1, false)
                     event.accepted = true
                     return
                   }
@@ -1703,6 +1814,88 @@ Panel {
                     event.accepted = true
                   }
                 }
+              }
+            }
+          }
+
+          // Two-way Drag & Drop target (accepts text/URLs dragged from Terminal, Chrome, or Files)
+          DropArea {
+            id: externalDropArea
+            anchors.fill: parent
+            z: 12
+
+            onEntered: function(drag) {
+              if (root.draggingOut) return
+              if (drag.hasText || drag.hasUrls || (drag.formats && drag.formats.length > 0)) {
+                drag.acceptProposedAction()
+                root.dropHovering = true
+              }
+            }
+            onPositionChanged: function(drag) {
+              if (root.draggingOut) return
+              if (drag.hasText || drag.hasUrls || (drag.formats && drag.formats.length > 0)) {
+                drag.acceptProposedAction()
+              }
+            }
+            onExited: root.dropHovering = false
+            onDropped: function(drop) {
+              root.dropHovering = false
+              if (root.draggingOut) return
+              var payload = ""
+              if (drop.hasText && drop.text) {
+                payload = String(drop.text)
+              } else if (typeof drop.getDataAsString === "function") {
+                payload = String(drop.getDataAsString("text/plain") || "")
+              }
+              if ((!payload || payload.length === 0) && drop.hasUrls && drop.urls && drop.urls.length > 0) {
+                var urls = []
+                for (var i = 0; i < drop.urls.length; i++) {
+                  urls.push(String(drop.urls[i]).replace(/^file:\/\//, ""))
+                }
+                payload = urls.join("\n")
+              }
+              if (!payload || payload.length === 0) return
+              drop.acceptProposedAction()
+              var pt = externalDropArea.mapToItem(editor, drop.x, drop.y)
+              var dropPos = editor.positionAt(pt.x, pt.y)
+              root.insertDroppedText(payload, dropPos)
+            }
+          }
+
+          // Animated Drop-In Overlay Indicator
+          Rectangle {
+            visible: opacity > 0.01
+            opacity: root.dropHovering ? 1 : 0
+            anchors.fill: parent
+            anchors.margins: 2
+            radius: Math.min(5, Style.cornerRadius)
+            color: Util.alpha(root.pasteTint, 0.16)
+            border.width: 2
+            border.color: root.pasteTint
+            z: 27
+            Behavior on opacity {
+              NumberAnimation { duration: Style.duration(110); easing.type: Easing.OutCubic }
+            }
+
+            Rectangle {
+              anchors.centerIn: parent
+              width: dropBannerTxt.implicitWidth + Style.space(22)
+              height: dropBannerTxt.implicitHeight + Style.space(10)
+              radius: Math.min(6, Style.cornerRadius)
+              color: Util.alpha(Commons.Color.popups.background, 0.94)
+              border.width: 1
+              border.color: root.pasteTint
+
+              Text {
+                id: dropBannerTxt
+                textFormat: Text.PlainText
+                renderType: Text.QtRendering
+                anchors.centerIn: parent
+                text: strings.t("drop.banner")
+                color: root.pasteTint
+                font.family: root.editorFontFamily
+                font.pixelSize: Style.font.body
+                font.bold: true
               }
             }
           }
@@ -1757,11 +1950,11 @@ Panel {
                   }
                 }
 
-                Text { width: parent.width; wrapMode: Text.WordWrap; textFormat: Text.PlainText; renderType: Text.QtRendering; font.family: root.editorFontFamily; font.pixelSize: Style.font.caption; color: root.contentForeground; text: "• SUPER + N / Top Bar Icon (󰠮): Toggle UWAISNOTE open or closed over any fullscreen app. Clicking outside never hides it!" }
-                Text { width: parent.width; wrapMode: Text.WordWrap; textFormat: Text.PlainText; renderType: Text.QtRendering; font.family: root.editorFontFamily; font.pixelSize: Style.font.caption; color: root.copyTint; text: "• Direct Drag-from-Selection: Highlight any word or line, hover until the hand cursor appears, and drag straight into Chrome / any input box!" }
+                Text { width: parent.width; wrapMode: Text.WordWrap; textFormat: Text.PlainText; renderType: Text.QtRendering; font.family: root.editorFontFamily; font.pixelSize: Style.font.caption; color: root.contentForeground; text: "• Esc / Super+Q / Super+W / Super+N / Bar Icon (󰠮): Toggle or close UWAISNOTE cleanly. Clicking outside never hides it!" }
+                Text { width: parent.width; wrapMode: Text.WordWrap; textFormat: Text.PlainText; renderType: Text.QtRendering; font.family: root.editorFontFamily; font.pixelSize: Style.font.caption; color: root.copyTint; text: "• Two-Way Drag & Drop: Drag selected text directly into Chrome, OR drag text/URLs from Chrome or Terminal straight into UWAISNOTE!" }
                 Text { width: parent.width; wrapMode: Text.WordWrap; textFormat: Text.PlainText; renderType: Text.QtRendering; font.family: root.editorFontFamily; font.pixelSize: Style.font.caption; color: root.contentForeground; text: "• Left Margin (↗): Click line numbers to select a whole line, drag for multi-line, double-click to copy, or toggle ⚡ Quick for 1-click copy." }
                 Text { width: parent.width; wrapMode: Text.WordWrap; textFormat: Text.PlainText; renderType: Text.QtRendering; font.family: root.editorFontFamily; font.pixelSize: Style.font.caption; color: root.accentColor; text: "• ⏭ Next Button: Steps down line-by-line and copies each non-empty field (PAN / Name / DOB) one by one." }
-                Text { width: parent.width; wrapMode: Text.WordWrap; textFormat: Text.PlainText; renderType: Text.QtRendering; font.family: root.editorFontFamily; font.pixelSize: Style.font.caption; color: root.pasteTint; text: "• Mouse Edit & Paste: Use Copy / Cut / Paste / Del buttons, Middle-Click anywhere to paste, or Right-Click for full context menu." }
+                Text { width: parent.width; wrapMode: Text.WordWrap; textFormat: Text.PlainText; renderType: Text.QtRendering; font.family: root.editorFontFamily; font.pixelSize: Style.font.caption; color: root.pasteTint; text: "• Middle-Click Primary Paste & Shortcuts: Select text in any terminal/browser -> Middle-Click in UWAISNOTE to paste! Ctrl+Z Undo, Ctrl+R Redo, Ctrl+D Delete, Ctrl+A Select All, Ctrl +/-/0 Font Size." }
                 Text { width: parent.width; wrapMode: Text.WordWrap; textFormat: Text.PlainText; renderType: Text.QtRendering; font.family: root.editorFontFamily; font.pixelSize: Style.font.caption; color: root.contentForeground; text: "• Move, Resize & Glass: Drag ⠿ UWAISNOTE header to move anywhere, drag ◢ corner to resize, click ◐ to change transparency, or अ/A to switch Hindi/Mono font." }
                 Text { width: parent.width; wrapMode: Text.WordWrap; textFormat: Text.PlainText; renderType: Text.QtRendering; font.family: root.editorFontFamily; font.pixelSize: Style.font.caption; color: root.contentMuted; text: "• Tabs & Save: + adds tabs, double-click tab to rename, Ctrl+S saves .txt to ~/Documents/UWAISNOTE/, Ctrl+F opens Find." }
               }
@@ -1789,14 +1982,15 @@ Panel {
 
               Button { width: parent.width; leftAlign: true; text: "❐ " + strings.t("edit.copy"); fontSize: Style.font.caption; verticalPadding: Style.space(3); foreground: root.copyTint; onClicked: root.actionCopy() }
               Button { width: parent.width; leftAlign: true; text: "✂ " + strings.t("edit.cut"); fontSize: Style.font.caption; verticalPadding: Style.space(3); foreground: root.cutTint; onClicked: root.actionCut() }
-              Button { width: parent.width; leftAlign: true; text: "📋 " + strings.t("edit.paste"); fontSize: Style.font.caption; verticalPadding: Style.space(3); foreground: root.pasteTint; onClicked: root.actionPasteAt(-1) }
+              Button { width: parent.width; leftAlign: true; text: "📋 " + strings.t("edit.paste"); fontSize: Style.font.caption; verticalPadding: Style.space(3); foreground: root.pasteTint; onClicked: root.actionPasteAt(-1, false) }
               Button { width: parent.width; leftAlign: true; text: "✕ " + strings.t("edit.delete"); fontSize: Style.font.caption; verticalPadding: Style.space(3); foreground: root.deleteTint; onClicked: root.actionDelete() }
               Button { width: parent.width; leftAlign: true; text: "↗ " + strings.t("edit.selectLine"); fontSize: Style.font.caption; verticalPadding: Style.space(3); foreground: root.contentForeground; onClicked: root.actionSelectCurrentLine() }
               Button {
                 width: parent.width; leftAlign: true; text: strings.t("edit.selectAll"); fontSize: Style.font.caption; verticalPadding: Style.space(3); foreground: root.contentForeground
-                onClicked: { root.contextMenuOpen = false; editor.selectAll(); editor.forceActiveFocus() }
+                onClicked: { root.contextMenuOpen = false; editor.selectAll(); root.triggerActionFeedback(strings.t("toast.selectAll"), root.copyTint, "copy"); editor.forceActiveFocus() }
               }
               Button { width: parent.width; leftAlign: true; text: strings.t("case.upper"); fontSize: Style.font.caption; verticalPadding: Style.space(3); foreground: root.accentColor; onClicked: root.applyCaseMode("upper") }
+              Button { width: parent.width; leftAlign: true; text: "🗑 " + strings.t("edit.clearTab"); fontSize: Style.font.caption; verticalPadding: Style.space(3); foreground: root.deleteTint; onClicked: root.actionClearTab() }
             }
           }
 
@@ -1875,7 +2069,7 @@ Panel {
             Text {
               textFormat: Text.PlainText
               renderType: Text.NativeRendering
-              text: "· " + strings.tn("status.lines", root.totalLineCount).arg(root.totalLineCount)
+              text: "· " + strings.tn("status.lines", root.totalLineCount).arg(root.totalLineCount) + " · " + strings.t("status.words").arg(root.totalWordCount) + " · " + strings.t("status.chars").arg(root.totalCharCount)
               color: root.contentMuted
               font.family: root.contentFontFamily
               font.pixelSize: Style.font.caption
@@ -1923,11 +2117,7 @@ Panel {
               horizontalPadding: Style.space(5)
               verticalPadding: Style.space(2)
               foreground: root.contentForeground
-              onClicked: {
-                root.fontSize = Math.max(10, root.fontSize - 1)
-                root.scheduleSave()
-                Qt.callLater(root.recomputeLineMetrics)
-              }
+              onClicked: root.changeFontSize(-1)
             }
 
             Button {
@@ -1937,11 +2127,7 @@ Panel {
               horizontalPadding: Style.space(5)
               verticalPadding: Style.space(2)
               foreground: root.contentForeground
-              onClicked: {
-                root.fontSize = Math.min(24, root.fontSize + 1)
-                root.scheduleSave()
-                Qt.callLater(root.recomputeLineMetrics)
-              }
+              onClicked: root.changeFontSize(1)
             }
 
             Text {

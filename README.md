@@ -1,6 +1,6 @@
 # UWAISNOTE
 
-> **Native Omarchy Quattro Shell Plugin** (`QML / QtQuick / Quickshell`) — an **Always-On-Top, Click-Through, Translucent Frosted-Glass Overlay Notepad** with live Omarchy theming, Wayland Drag-and-Drop into browsers, mouse Copy/Cut/Paste/Delete, and Windows-style `↗` line-margin selection.
+> **Native Omarchy Quattro Shell Plugin** (`QML / QtQuick / Quickshell`) — an **Always-On-Top, Click-Through, Translucent Frosted-Glass Overlay Notepad** with **Two-Way Wayland Drag & Drop**, **Hindi/Devanagari & Urdu shaping**, **Middle-Click Primary Paste**, and **12+ color-coded animations**.
 
 [![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-Live%20Site-38bdf8?style=flat-square)](https://mohduwaisghosi786-stack.github.io/UWAISNOTE/)
 [![Omarchy Quattro](https://img.shields.io/badge/Omarchy-Quattro%20Plugin-34d399?style=flat-square)](https://plugins.omarchy.org/)
@@ -10,47 +10,54 @@
 
 ## Why UWAISNOTE?
 
-When filling **OMR sheets, PAN card details, or web forms** in **Chrome or any app on Omarchy**, you want your notes **visible on top while you keep clicking and typing in the browser underneath** — without disappearing until you toggle it off yourself.
-
-**UWAISNOTE** runs natively inside Omarchy's `omarchy-shell` process using a custom Wayland `PanelWindow` (`WlrLayer.Overlay`) with a **`Region` click-through mask**:
-- **Always-On-Top & Click-Through:** Click, scroll, type, or paste in Chrome or any app while UWAISNOTE stays floating transparently above!
-- **Toggle Only via `SUPER + N` or Top Bar Icon (`󰠮`):** Never vanishes when clicking outside or copying — stays open until you press `SUPER + N` (conflict-free Hyprland binding) or click `󰠮` / `✕`.
-- **Translucent Glass + 100% Solid Text:** Default `30%` frosted glass (`◐ 22% / 30% / 48% / 72% / 90%` stepper) while text, icons, and borders stay 100% crisp and follow your active Omarchy theme live!
+Built for **OMR sheets, PAN card entry, Hindi/English form filling, and rapid data workflows** on **Omarchy (Arch Linux + Hyprland)**:
+- **Always-On-Top & Click-Through:** Uses a custom `PanelWindow` (`WlrLayer.Overlay`) with a Wayland `Region` mask — work, scroll, click, and paste in Chrome or any terminal underneath while UWAISNOTE floats above.
+- **Toggle & Smart Close:** Open/close anytime with **`SUPER + N`** or the top-bar icon (**`󰠮`**), and close cleanly with **`Esc`** (or **`SUPER + Q` / `SUPER + W`** via smart Hyprland binding). Clicking outside never dismisses it!
+- **Ultra-Light Footprint:** Runs inside the existing `omarchy-shell` process (**0 extra processes**, ~19 MB Wayland surface delta only while open).
 
 ---
 
-## Features
+## Key Features
 
-- **Drag & Drop Directly Into Any Browser (`⠿ Drag`):** Drag selected text or the current line straight from UWAISNOTE into any Chrome/Firefox `<input>` or `<textarea>` via native Wayland `text/plain` DnD.
-- **Full Mouse Edit Bar & Context Menu:**
-  - Color-coded **`Copy`** (cyan), **`Cut`** (amber), **`Paste`** (emerald via `wl-paste`), **`Del`** (red) buttons.
-  - **Middle-Click** anywhere in the editor to paste at the pointer; **Right-Click** for a full floating context menu.
-- **12+ Smooth Micro-Animations:** Open/close scale & slide, color-coded border flash + top sweep bar on Copy/Cut/Paste/Delete/Save, animated toast pills, active tab underline, gutter `↗` hover slide, glass opacity crossfade, and `Saved ✓` pulse (all respecting `omarchy toggle animations`).
-- **Windows-Style Left-Margin Selection (`↗`):** Hover the left line-number gutter for `↗`; click to select the whole line, drag for multi-line selection, double-click to copy, or toggle `⚡ Quick` for single-click copy.
-- **Draggable & Resizable:** Drag the `⠿ UWAISNOTE` header anywhere on screen and resize from the `◢` bottom-right grip (geometry auto-saved).
-- **Multi-Tab, Atomic Auto-Save & `.txt` Export:** `+` new tab, double-click tab to rename, `Ctrl+S` export to `~/Documents/UWAISNOTE/`, `Ctrl+F` Find, `AA` Case tools (`UPPERCASE`, `lowercase`, `Title Case`, `Trim`), `Wrap`, `A-`/`A+`, and `Sel` char count.
+- **Two-Way Wayland Drag & Drop:**
+  - **UWAISNOTE → Browser/App:** Highlight any word/line and drag directly from the selection (or from `⠿ Drag`) into Chrome or any input box.
+  - **Browser/Terminal → UWAISNOTE:** Drag selected text or URLs straight from Chrome, Firefox, or Terminal and drop them anywhere inside UWAISNOTE!
+- **Middle-Click Primary Selection Paste:** Select text anywhere in Terminal or Chrome (no `Ctrl+C` needed!) and **Middle-Click** inside UWAISNOTE to paste via `wl-paste -p`.
+- **Crisp Hindi / Devanagari & Urdu Support:** Uses `QtRendering` HarfBuzz OpenType shaping with `Noto Sans Devanagari` / `Noto Sans Arabic` (`अ/A Sans` ↔ `Mono` toggle in status bar).
+- **Windows-Style Left-Margin Selection (`↗`):** Click line numbers to select whole line, drag for multi-line, double-click to copy, or use `⚡ Quick` / `⏭ Next` line stepper.
+- **Color-Coded Mouse Edit Bar & Animations:** `Undo (↶)`, `Redo (↷)`, `Copy (❐)`, `Cut (✂)`, `Paste (📋)`, `Del (✕)`, `All`, `Next (⏭)` + Right-Click context menu (`Clear Tab`, `UPPERCASE`, etc.) with distinct shimmer sweeps, pulses, and toast animations.
+- **Live Glass Opacity & Omarchy Theme Sync:** `◐ 22% / 30% / 48% / 72% / 90%` frosted glass (text stays 100% solid) synced live to every Omarchy theme.
+- **Multi-Tab, Word/Char Count & Auto-Save:** Live `Ln:Col · Lines · Words · Chars · Sel` status bar, `Ctrl+S` `.txt` export to `~/Documents/UWAISNOTE/`, and atomic JSON auto-save (`~/.local/state/uwaisnote/notes.json`).
 
 ---
 
-## Install on Omarchy (1 Command)
+## Shortcuts
+
+| Shortcut | Action |
+|---|---|
+| `SUPER + N` / Bar Icon `󰠮` | Toggle UWAISNOTE overlay |
+| `Esc` (or smart `SUPER + Q` / `W`) | Close UWAISNOTE |
+| `Ctrl + Z` / `Ctrl + R` | Undo / Redo |
+| `Ctrl + D` / `Ctrl + A` | Delete line or selection / Select All |
+| `Ctrl + +` / `Ctrl + -` / `Ctrl + 0` | Increase / Decrease / Reset font size |
+| `Ctrl + S` / `Ctrl + F` | Save active tab as `.txt` / Find bar |
+| `Middle-Click` | Paste Wayland Primary Selection (`wl-paste -p`) |
+
+---
+
+## Install on Omarchy
 
 ```bash
 omarchy plugin add https://github.com/mohduwaisghosi786-stack/UWAISNOTE --enable
 ```
 
-Add the conflict-free global hotkey to `~/.config/hypr/bindings.lua` and run `hyprctl reload`:
+Add to `~/.config/hypr/bindings.lua` and run `hyprctl reload`:
 
 ```lua
 o.bind("SUPER + N", "UWAISNOTE", { panel = "uwais.uwaisnote" })
-```
-
----
-
-## Validation & Tests
-
-```bash
-omarchy plugin validate .
-node tests/note_engine.test.js
+local uwais_smart_close = 'if [ "$(omarchy-shell uwais.uwaisnote isOpen 2>/dev/null)" = "true" ]; then omarchy-shell uwais.uwaisnote close; else hyprctl dispatch killactive; fi'
+o.rebind("SUPER + Q", "Close window / UWAISNOTE", uwais_smart_close)
+o.rebind("SUPER + W", "Close window / UWAISNOTE", uwais_smart_close)
 ```
 
 ---

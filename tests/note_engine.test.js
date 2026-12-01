@@ -20,6 +20,9 @@ const Engine = loadNoteEngine();
 
 const sample = 'ABCDE1234F\nMOHD UWAIS\n\n01/01/1999';
 assert.strictEqual(Engine.countLines(sample), 4);
+assert.strictEqual(Engine.countWords(sample), 4);
+assert.strictEqual(Engine.countWords('   \n\t  '), 0);
+assert.strictEqual(Engine.countWords('हिंदी मात्राएं test'), 3);
 eq(Engine.lineRange(sample, 0, 0), { start: 0, end: 10 });
 eq(Engine.lineRange(sample, 1, 1), { start: 11, end: 21 });
 eq(Engine.lineRange(sample, 2, 2), { start: 22, end: 22 });

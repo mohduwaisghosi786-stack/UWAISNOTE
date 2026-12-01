@@ -68,6 +68,7 @@ BarWidget {
     function show(): void { root.open() }
     function hide(): void { root.close() }
     function toggle(): void { root.togglePanel() }
+    function isOpen(): bool { return root.opened }
   }
 
   BarIconButton {
