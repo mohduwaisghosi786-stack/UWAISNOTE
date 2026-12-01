@@ -1,0 +1,4 @@
+rust-core/target/
+*.swp
+*.swo
+.DS_Store
