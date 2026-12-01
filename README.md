@@ -43,7 +43,7 @@ cd UWAISNOTE
 Then load it once in Chromium:
 1. Open `chrome://extensions`
 2. Turn **Developer mode** ON
-3. Click **Load unpacked** and select **`~/.local/share/uwaisnote`**
+3. Click **Load unpacked** and select **`~/uwaisnote`**
 
 Done! UWAISNOTE remains installed permanently across restarts. Press **`Alt+N`** to toggle anytime.
 

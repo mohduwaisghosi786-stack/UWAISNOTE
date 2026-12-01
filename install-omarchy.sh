@@ -2,7 +2,7 @@
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-INSTALL_DIR="${HOME}/.local/share/uwaisnote"
+INSTALL_DIR="${HOME}/uwaisnote"
 
 echo "==> Installing UWAISNOTE for Omarchy / Arch Linux..."
 
