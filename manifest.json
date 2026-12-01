@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "id": "uwais.uwaisnote",
+  "name": "UWAISNOTE",
+  "version": "1.0.0",
+  "author": "Mohd Uwais",
+  "license": "MIT",
+  "description": "Fast overlay notepad for Omarchy's top bar with Windows-style line-margin selection, Quick-Copy auto-hide, multi-tab auto-save, and .txt export.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "UwaisBarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "UWAISNOTE",
+    "description": "Overlay notepad for OMR/PAN data entry and quick notes",
+    "category": "Utilities",
+    "allowMultiple": false,
+    "defaultSection": "centerEnd",
+    "defaults": {
+      "quickCopyDefault": false,
+      "exportDir": "~/Documents/UWAISNOTE"
+    },
+    "schema": [
+      {
+        "key": "quickCopyDefault",
+        "type": "boolean",
+        "label": "Enable Quick-Copy + Auto-Hide on single margin click",
+        "defaultValue": false
+      },
+      {
+        "key": "exportDir",
+        "type": "string",
+        "label": "Folder for saved .txt exports",
+        "defaultValue": "~/Documents/UWAISNOTE"
+      }
+    ]
+  }
+}

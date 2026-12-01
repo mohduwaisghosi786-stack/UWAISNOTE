@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>UWAISNOTE — Fullscreen Overlay Notepad for Chromium &amp; Omarchy</title>
-  <meta name="description" content="Ultra-lightweight Rust WebAssembly + Vanilla JS browser overlay notepad built for fullscreen OMR/PAN data entry on Chromium, Omarchy, and Arch Linux." />
+  <title>UWAISNOTE — Native Omarchy Quattro Overlay Notepad Plugin</title>
+  <meta name="description" content="Official-style Omarchy Quattro shell plugin (QML / QtQuick / Quickshell) with top-bar icon, conflict-free SUPER+N hotkey, Windows-style line-margin selection, and auto-hide overlay." />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -25,83 +25,83 @@
 
     <div class="container hero-grid">
       <div class="hero-copy">
-        <span class="pill">RUST WASM + VANILLA JS · ZERO IDLE RAM</span>
-        <h1>Windows Notepad Speed, Inside Fullscreen Browser.</h1>
+        <span class="pill">OMARCHY QUATTRO PLUGIN · QML / QUICKSHELL</span>
+        <h1>Windows Notepad Speed, Built Right Into Omarchy.</h1>
         <p class="lead">
-          Built for <strong>OMR sheets, PAN card entry, and web forms</strong> on <strong>Omarchy / Arch Linux &amp; Chromium</strong>.
-          Open with <code>Alt+N</code> over any fullscreen page, select whole lines with the Windows-style
-          <code>↗</code> left-margin arrow cursor, click outside to auto-hide, and keep everything auto-saved.
+          A native <strong>Omarchy Shell bar-widget &amp; Wayland overlay plugin</strong> (<code>uwais.uwaisnote</code>)
+          for <strong>OMR sheets, PAN card entry, and system-wide data entry</strong>. Toggle with the top-bar icon
+          or conflict-free <code>SUPER + N</code> over Chrome, terminals, or fullscreen apps — click outside and it auto-hides.
         </p>
         <p class="lead-hi">
-          फुल-स्क्रीन ब्राउज़र में बिना अलग विंडो खोले नोटपैड जैसा काम — बाहर क्लिक करते ही अपने-आप गायब,
-          लाइन की शुरुआत (<code>↗</code>) पर क्लिक से पूरी लाइन सेलेक्ट, मल्टी-टैब, और ऑटो-सेव।
+          सीधे Omarchy के टॉप बार और ओवरले शेल में चलने वाला असली नेटिव प्लगइन — बिना किसी अलग विंडो या ब्राउज़र एक्सटेंशन के,
+          <code>↗</code> मार्जिन क्लिक से पूरी लाइन सेलेक्ट, मल्टी-टैब, और ऑटो-सेव।
         </p>
         <div class="hero-cta">
-          <a class="btn-primary" href="#install">Install on Omarchy / Chromium</a>
-          <a class="btn-secondary" href="#demo">Try Interactive Margin Demo</a>
+          <a class="btn-primary" href="#install">Install on Omarchy</a>
+          <a class="btn-secondary" href="#demo">Try Margin Selection Demo</a>
         </div>
         <div class="stats">
-          <div><strong>~21 KB</strong><span>Rust WASM Core</span></div>
-          <div><strong>0 Bytes</strong><span>Idle RAM in Unused Tabs</span></div>
-          <div><strong>Alt+N</strong><span>F11 Fullscreen Ready</span></div>
+          <div><strong>0 Extra Apps</strong><span>Runs Inside omarchy-shell</span></div>
+          <div><strong>QML / Qt6</strong><span>Official Omarchy Language</span></div>
+          <div><strong>SUPER + N</strong><span>Verified Conflict-Free</span></div>
         </div>
       </div>
 
       <div class="hero-card">
         <div class="card-bar">
-          <span class="card-title">UWAISNOTE · Overlay Architecture</span>
-          <span class="badge-wasm">RUST·WASM</span>
+          <span class="card-title">uwais.uwaisnote · Shell Architecture</span>
+          <span class="badge-wasm">QUICKSHELL</span>
         </div>
-        <pre class="arch-box"><code>Alt+N / Extension Icon
+        <pre class="arch-box"><code>Top Bar Icon (󰠮)  OR  Hyprland SUPER + N
    │
    ▼
-background.js (Sleeping MV3 Service Worker)
-   │  └─ Injects ONLY into active tab on demand
+UwaisBarWidget.qml (ShellIpc: uwais.uwaisnote)
+   │
    ▼
-Shadow DOM Overlay (z-index: 2147483647)
-   ├─ Left Margin (↗) ──► Click = Select Full Line
-   ├─ Quick-Copy (⚡) ──► Copy + Auto-Hide for Ctrl+V
-   ├─ Outside Click   ──► Auto-Hide &amp; Flush Save
-   └─ chrome.storage  ──► Multi-Tab Persistence</code></pre>
+UwaisPanel.qml (KeyboardPanel on WlrLayer.Overlay)
+   ├─ Left Margin (↗) ──► Click/Drag Full Line Selection
+   ├─ Quick-Copy (⚡) ──► wl-copy + Auto-Hide for Ctrl+V
+   ├─ Outside Click   ──► Auto-Dismiss &amp; Flush Save
+   └─ FileView JSON   ──► ~/.local/state/uwaisnote/notes.json</code></pre>
       </div>
     </div>
   </header>
 
   <main>
     <section id="features" class="section container">
-      <h2>Designed for Zero-Friction Data Entry</h2>
-      <p class="section-sub">Every feature is crafted to eliminate Alt+Tab switching during fullscreen form filling.</p>
+      <h2>Built for Omarchy &amp; Rapid Form Entry</h2>
+      <p class="section-sub">Follows Omarchy Quattro's live themes, animations, translations, and layer-shell focus rules.</p>
       <div class="grid-3">
         <article class="feature-card">
           <h3>↗ Windows Margin Selection</h3>
-          <p>Hovering over the left gutter flips the cursor into a Windows-style right-tilted arrow (<code>↗</code>). Single-click selects the entire line; drag selects multiple lines; double-click copies instantly.</p>
+          <p>Hovering the left line-number gutter shows a <code>↗</code> selection indicator. Single-click selects the entire line; drag selects multiple lines; double-click copies via <code>wl-copy</code>.</p>
         </article>
         <article class="feature-card">
-          <h3>Auto-Hide Overlay + Pin 📌</h3>
-          <p>Opens inside your current webpage without spawning an OS/Hyprland window. Clicking outside onto your form auto-hides the notepad immediately. Pin it temporarily with <code>📌</code> whenever needed.</p>
+          <h3>Top Bar Icon + Auto-Hide</h3>
+          <p>Lives cleanly in your Omarchy top bar (<code>centerEnd</code>) and opens on <code>WlrLayer.Overlay</code> above fullscreen apps. Clicking anywhere outside immediately dismisses and saves.</p>
         </article>
         <article class="feature-card">
           <h3>⚡ Quick-Copy &amp; Auto-Hide</h3>
-          <p>Enable <strong>⚡ Quick</strong> mode so a single click on any line's margin selects it, copies it to clipboard, and hides the overlay — ready for instant <code>Ctrl+V</code> into the next OMR or PAN field.</p>
+          <p>Right-click the bar icon or toggle <strong>⚡ Quick</strong> so a single margin click selects the line, copies it to clipboard, and hides the panel — just press <code>Ctrl+V</code>.</p>
         </article>
         <article class="feature-card">
-          <h3>Multi-Tab &amp; Instant Auto-Save</h3>
-          <p>Create unlimited tabs (<code>+</code>), double-click to rename (e.g., <em>PAN Card</em>, <em>OMR Batch 1</em>), and never lose text — changes auto-save in 150 ms to <code>chrome.storage.local</code> across all browser tabs.</p>
+          <h3>Multi-Tab &amp; Atomic Auto-Save</h3>
+          <p>Create tabs (<code>+</code>), double-click to rename (e.g., <em>PAN Card</em>, <em>OMR Batch</em>), and rely on atomic <code>FileView</code> persistence across reboots.</p>
         </article>
         <article class="feature-card">
-          <h3>Save &amp; Open <code>.txt</code> Files</h3>
-          <p>Press <code>Ctrl+S</code> anytime to download the active tab as a clean <code>.txt</code> file, or click <strong>Open</strong> to import existing text lists into a new tab.</p>
+          <h3>Save <code>.txt</code> &amp; PAN Helpers</h3>
+          <p>Press <code>Ctrl+S</code> to export the active tab to <code>~/Documents/UWAISNOTE/</code>, use <code>Ctrl+F</code> Find, <code>AA</code> Case tools (<code>UPPERCASE</code>, <code>Title Case</code>, <code>Trim</code>), and live <code>Sel</code> length count.</p>
         </article>
         <article class="feature-card">
-          <h3>Rust WASM + Omarchy Lightness</h3>
-          <p>Core line-indexing, UTF-16 range calculation, search (<code>Ctrl+F</code>), and case tools (<code>UPPERCASE</code>, <code>Title Case</code>, <code>Trim</code>) run in a tiny compiled Rust WebAssembly module with zero idle RAM.</p>
+          <h3>Conflict-Free &amp; Live Themed</h3>
+          <p>Runs natively in Qt6/QML inside <code>omarchy-shell</code> with zero extra background processes, live Omarchy colors/radii, and conflict-free <code>SUPER + N</code> binding.</p>
         </article>
       </div>
     </section>
 
     <section id="demo" class="section container">
-      <h2>Interactive Preview — Try the <code>↗</code> Left Margin</h2>
-      <p class="section-sub">Move your mouse over the line numbers on the left: watch the cursor flip to <code>↗</code>, click to select a full line, drag across lines, or toggle Quick-Copy.</p>
+      <h2>Interactive Preview — Left Margin (<code>↗</code>) Line Selector</h2>
+      <p class="section-sub">Click or drag on the left line numbers to select full lines, or enable Quick-Copy mode.</p>
       <div class="demo-shell">
         <div class="demo-toolbar">
           <span class="demo-brand">UWAISNOTE <small>LIVE DEMO</small></span>
@@ -121,7 +121,7 @@ LUCKNOW, UTTAR PRADESH</textarea>
         </div>
         <div class="demo-status">
           <span id="demoCursor">Ln 1, Col 1</span>
-          <span id="demoSel">Click the left margin (↗) to select an entire line</span>
+          <span id="demoSel">Click left margin (↗) to select an entire line</span>
         </div>
       </div>
     </section>
@@ -137,42 +137,36 @@ LUCKNOW, UTTAR PRADESH</textarea>
             </tr>
           </thead>
           <tbody>
-            <tr><td><code>Alt + N</code></td><td>Toggle UWAISNOTE overlay anywhere (works in <code>F11</code> fullscreen)</td></tr>
-            <tr><td><code>Left Margin Click</code></td><td>Select the entire line (cursor flips to <code>↗</code>)</td></tr>
+            <tr><td><code>SUPER + N</code> / Bar Icon <code>󰠮</code></td><td>Toggle UWAISNOTE overlay anywhere (conflict-free Hyprland binding)</td></tr>
+            <tr><td><code>Right-Click Bar Icon</code></td><td>Toggle <code>⚡ Quick-Copy</code> mode</td></tr>
+            <tr><td><code>Left Margin Click</code></td><td>Select the entire line (<code>↗</code>)</td></tr>
             <tr><td><code>Left Margin Drag</code></td><td>Select multiple consecutive full lines</td></tr>
-            <tr><td><code>Left Margin Double-Click</code></td><td>Select &amp; copy line immediately</td></tr>
-            <tr><td><code>Click Outside</code> / <code>Esc</code></td><td>Auto-hide overlay &amp; flush auto-save (unless pinned with <code>📌</code>)</td></tr>
-            <tr><td><code>Ctrl + S</code></td><td>Download active tab as <code>.txt</code></td></tr>
+            <tr><td><code>Left Margin Double-Click</code></td><td>Select &amp; copy line immediately via <code>wl-copy</code></td></tr>
+            <tr><td><code>Click Outside</code> / <code>Esc</code></td><td>Auto-hide overlay &amp; flush atomic auto-save</td></tr>
+            <tr><td><code>Ctrl + S</code></td><td>Export active tab as <code>.txt</code> to <code>~/Documents/UWAISNOTE/</code></td></tr>
             <tr><td><code>Ctrl + F</code></td><td>Open inline Find bar</td></tr>
-            <tr><td><code>Double-Click Tab</code></td><td>Rename tab</td></tr>
           </tbody>
         </table>
       </div>
     </section>
 
     <section id="install" class="section container">
-      <h2>Install on Omarchy / Arch Linux &amp; Chromium</h2>
+      <h2>Install on Omarchy Quattro</h2>
       <div class="install-steps">
         <div class="step-card">
           <span class="step-num">1</span>
           <div>
-            <h3>Clone &amp; Run Installer</h3>
-            <pre><code>git clone https://github.com/mohduwaisghosi786-stack/UWAISNOTE.git
-cd UWAISNOTE
-./install-omarchy.sh</code></pre>
-            <p>This installs the ready-to-load extension cleanly into <code>~/uwaisnote</code> (and compiles the Rust WASM core if <code>cargo</code> is available).</p>
+            <h3>Install via Omarchy CLI</h3>
+            <pre><code>omarchy plugin add https://github.com/mohduwaisghosi786-stack/UWAISNOTE --enable</code></pre>
+            <p>Validates <code>manifest.json</code>, installs into <code>~/.config/omarchy/plugins/uwais.uwaisnote</code>, and adds the icon to your top bar.</p>
           </div>
         </div>
         <div class="step-card">
           <span class="step-num">2</span>
           <div>
-            <h3>Load Once in Chromium</h3>
-            <ol>
-              <li>Open <code>chrome://extensions</code> in Omarchy's Chromium browser.</li>
-              <li>Enable <strong>Developer mode</strong> (top-right toggle).</li>
-              <li>Click <strong>Load unpacked</strong> and select <code>~/uwaisnote</code>.</li>
-            </ol>
-            <p>Done! UWAISNOTE stays permanently installed across reboots. Press <code>Alt+N</code> on any webpage (including <code>F11</code> fullscreen) to toggle it.</p>
+            <h3>Optional Hotkey in <code>~/.config/hypr/bindings.lua</code></h3>
+            <pre><code>o.bind("SUPER + N", "UWAISNOTE", { panel = "uwais.uwaisnote" })</code></pre>
+            <p>Then run <code>hyprctl reload</code>. Works instantly over fullscreen Chrome, terminals, or any workspace.</p>
           </div>
         </div>
       </div>
@@ -180,7 +174,7 @@ cd UWAISNOTE
   </main>
 
   <footer class="footer container">
-    <p><strong>UWAISNOTE</strong> — Open-source under MIT License · Built for Omarchy, Arch Linux &amp; Chromium</p>
+    <p><strong>UWAISNOTE</strong> — Open-source under MIT License · Native Omarchy Quattro Plugin (<code>uwais.uwaisnote</code>)</p>
     <p><a href="https://github.com/mohduwaisghosi786-stack/UWAISNOTE" target="_blank" rel="noopener">github.com/mohduwaisghosi786-stack/UWAISNOTE</a></p>
   </footer>
 

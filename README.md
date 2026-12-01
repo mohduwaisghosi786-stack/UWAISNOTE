@@ -1,81 +1,73 @@
 # UWAISNOTE
 
-> **Super-light, zero-idle-RAM fullscreen overlay notepad extension for Chromium & Omarchy (Arch Linux)** — powered by **Rust WebAssembly** + **Pure Vanilla JS/CSS**.
+> **Native Omarchy Quattro Shell Plugin** (`QML / QtQuick / Quickshell`) — a super-fast, zero-overhead overlay notepad right in your Omarchy top bar, built for fullscreen OMR sheet, PAN card, and system-wide data entry.
 
 [![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-Live%20Site-38bdf8?style=flat-square)](https://mohduwaisghosi786-stack.github.io/UWAISNOTE/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-34d399?style=flat-square)](LICENSE)
+[![Omarchy Quattro](https://img.shields.io/badge/Omarchy-Quattro%20Plugin-34d399?style=flat-square)](https://plugins.omarchy.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-94a3b8?style=flat-square)](LICENSE)
 
 ---
 
 ## Why UWAISNOTE?
 
-When filling **OMR sheets, PAN card details, or repetitive web forms** in a **fullscreen (`F11`) browser**, switching to a side-by-side OS Notepad window breaks your flow.
+When filling **OMR sheets, PAN card details, or repetitive web forms** in **fullscreen Chrome or any app on Omarchy**, opening a separate window breaks your workflow.
 
-**UWAISNOTE** opens as an **in-page overlay** directly over your webpage (no separate OS/Hyprland window):
-- Press **`Alt+N`** (or click the toolbar icon) to open it anywhere — even in `F11` fullscreen.
-- Click anywhere outside on your form (or press `Esc`) and it **automatically hides**, flushing auto-save immediately.
-- Press `Alt+N` again and it comes right back with all tabs and notes preserved.
+**UWAISNOTE** runs natively inside Omarchy's own `omarchy-shell` process (using `Quickshell` + `KeyboardPanel` on Wayland `WlrLayer.Overlay`):
+- **System-Wide Across All Apps:** Works over Chrome, fullscreen browsers, terminals, PDFs, or desktop — not limited to a single browser!
+- **Top Bar Icon + Conflict-Free Shortcut (`SUPER + N`):** Click the notepad icon (`󰠮`) in your Omarchy top bar or press `SUPER + N` (verified conflict-free against Omarchy's default & user Hyprland bindings).
+- **Auto-Hide on Outside Click:** Click anywhere outside onto your form (or press `Esc`) and UWAISNOTE automatically closes & flushes auto-save.
 
 ---
 
 ## Features
 
-- **Windows-Style Left-Margin Selection (`↗` Flipped Arrow Cursor):** Hovering the left line-number gutter flips your mouse cursor into a right-tilted arrow (`↗`). Click once to select the whole line, drag to select multiple lines, or double-click to copy instantly.
-- **⚡ Quick-Copy & Auto-Hide Mode:** Optional one-click mode where clicking any line's margin selects it, copies to clipboard, and hides the overlay so you can immediately press `Ctrl+V`.
-- **📌 Pin Toggle:** Keep the overlay temporarily open while typing into the form below.
-- **Multi-Tab Workspace:** Add tabs (`+`), double-click to rename (e.g. `PAN Card`, `OMR Batch`), close safely (`×`).
-- **Auto-Save (`chrome.storage.local`):** Debounced (`150 ms`) save + immediate flush on blur, hide, and tab switch — persists across tabs and browser restarts.
-- **Save & Open `.txt` (`Ctrl+S`):** Export active tab as `<tab-name>.txt` or import an existing `.txt` file.
-- **OMR / PAN Helpers:** `Ctrl+F` inline Find bar, `AA` Case Transform (`UPPERCASE`, `lowercase`, `Title Case`, `Trim Spaces`), `Word Wrap`, `A-/A+` Font Size, **Omarchy Dark / Light** theme, live `Sel` character counter, and optional corner pill (`● Pill`).
-- **Zero-Idle-RAM Design:** Uses `activeTab` + on-demand `chrome.scripting` injection and a sleeping MV3 Service Worker. Unused tabs take **0 bytes of extra RAM**.
-- **Rust WebAssembly Core (`rust-core/`):** Compiles to `~21 KB` `uwaisnote_core.wasm` for fast UTF-16 line indexing, search, and text transforms (with automatic pure-JS fallback on strict-CSP pages).
+- **Windows-Style Left-Margin Selection (`↗`):** Hovering over the left line-number gutter illuminates the row with a `↗` selection indicator. Single-click selects the entire line; drag selects multiple consecutive lines; double-click copies instantly.
+- **⚡ Quick-Copy & Auto-Hide Mode:** Toggle `⚡ Quick` (or right-click the top bar icon) so a single click on any line's margin selects it, copies it via `wl-copy`, and automatically closes the overlay — ready for instant `Ctrl+V`.
+- **Multi-Tab Workspace:** Add tabs (`+`), double-click a tab to rename (`PAN Card`, `OMR Batch`), close safely with inline confirmation if non-empty.
+- **Instant Atomic Auto-Save:** Saves via `Quickshell.Io.FileView` (`atomicWrites: true`) to `~/.local/state/uwaisnote/notes.json` (150 ms debounce + immediate flush on close/switch).
+- **Save `.txt` (`Ctrl+S`):** Exports the active tab cleanly into `~/Documents/UWAISNOTE/<tab-name>.txt`.
+- **OMR / PAN Helpers:** `Ctrl+F` inline Find bar (`↑` / `↓` / `Aa` Match Case), `AA` Case Tools (`UPPERCASE`, `lowercase`, `Title Case`, `Trim Spaces`), `Wrap` toggle, `A-` / `A+` font size, and live `Sel` character counter (handy for 10-char PAN verification).
+- **Live Omarchy Theme & Translations:** Automatically follows your active Omarchy theme colors, corner radius, animation timings, and language (`i18n/en.json`).
 
 ---
 
-## Install on Omarchy / Arch Linux & Chromium
+## Install on Omarchy (1 Command)
 
 ```bash
-git clone https://github.com/mohduwaisghosi786-stack/UWAISNOTE.git
-cd UWAISNOTE
-./install-omarchy.sh
+omarchy plugin add https://github.com/mohduwaisghosi786-stack/UWAISNOTE --enable
 ```
 
-Then load it once in Chromium:
-1. Open `chrome://extensions`
-2. Turn **Developer mode** ON
-3. Click **Load unpacked** and select **`~/uwaisnote`**
+### Optional Conflict-Free Global Shortcut (`SUPER + N`)
 
-Done! UWAISNOTE remains installed permanently across restarts. Press **`Alt+N`** to toggle anytime.
+Add to `~/.config/hypr/bindings.lua` and run `hyprctl reload`:
+
+```lua
+o.bind("SUPER + N", "UWAISNOTE", { panel = "uwais.uwaisnote" })
+```
 
 ---
 
-## Build & Test from Source
+## Plugin Metadata & Validation
 
-```bash
-# 1. Run Rust unit tests & build WebAssembly core (~21 KB)
-cd rust-core
-cargo test
-cargo build --target wasm32-unknown-unknown --release
-cp target/wasm32-unknown-unknown/release/uwaisnote_core.wasm ../extension/wasm/uwaisnote_core.wasm
-
-# 2. Run Node integration tests (WASM + JS bridge + Notepad helpers)
-cd ..
-node tests/uwaisnote.test.js
-```
+- **Plugin ID:** `uwais.uwaisnote`
+- **Kind:** `bar-widget` (`UwaisBarWidget.qml` + `UwaisPanel.qml`)
+- **Validate:** `omarchy plugin validate .`
+- **Run Unit Tests:** `node tests/note_engine.test.js`
 
 ---
 
 ## Keyboard Shortcuts
 
-| Shortcut | Action |
+| Shortcut / Action | Description |
 |---|---|
-| `Alt + N` | Toggle UWAISNOTE overlay (customizable at `chrome://extensions/shortcuts`) |
-| `Left Margin Click` | Select entire line (`↗` cursor) |
-| `Left Margin Drag` | Select multiple full lines |
-| `Left Margin Double-Click` | Copy line immediately |
-| `Ctrl + S` | Save active tab as `.txt` |
+| `SUPER + N` (or Top Bar `󰠮`) | Toggle UWAISNOTE overlay anywhere on Hyprland |
+| `Left Margin Click` | Select entire line (`↗`) |
+| `Left Margin Drag` | Select multiple consecutive full lines |
+| `Left Margin Double-Click` | Select & copy line via `wl-copy` |
+| `Click Outside` / `Esc` | Auto-hide overlay & flush auto-save |
+| `Ctrl + S` | Save active tab as `.txt` (`~/Documents/UWAISNOTE/`) |
 | `Ctrl + F` | Open inline Find bar |
-| `Esc` / Outside Click | Auto-hide overlay (unless pinned with `📌`) |
+| `Double-Click Tab` | Rename tab inline |
 
 ---
 
