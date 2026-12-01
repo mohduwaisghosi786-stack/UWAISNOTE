@@ -27,8 +27,8 @@ Panel {
   readonly property color contentMuted: Qt.darker(contentForeground, 1.55)
   readonly property color accentColor: Commons.Color.accent
   readonly property color urgentColor: bar ? bar.urgent : Commons.Color.urgent
-  readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
-  readonly property string monoFontFamily: "JetBrains Mono, Cascadia Mono, monospace"
+  readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.resolvedFamily
+  readonly property string monoFontFamily: Style.font.resolvedFamily !== "" ? Style.font.resolvedFamily : "JetBrainsMono Nerd Font"
 
   readonly property string stateDir: Quickshell.env("HOME") + "/.local/state/uwaisnote"
   readonly property string statePath: stateDir + "/notes.json"
@@ -361,7 +361,7 @@ Panel {
   }
 
   function lineFromGutterY(localY) {
-    var targetY = localY + editorFlick.contentY - editor.topPadding
+    var targetY = localY + editorFlick.contentY
     var list = lineMetrics
     if (!list || list.length === 0) return 0
     for (var i = 0; i < list.length; i++) {
@@ -445,31 +445,38 @@ Panel {
     open: root.opened
     margin: Style.gapsOut
     padding: Style.spacing.popupPadding
-    contentWidth: panel.fittedContentWidth(Style.space(520))
-    contentHeight: panel.cappedContentHeight(Style.space(450))
+    contentWidth: panel.fittedContentWidth(Style.space(560))
+    contentHeight: panel.cappedContentHeight(Style.space(460))
     focusTarget: editor
 
-    ColumnLayout {
+    Item {
       anchors.fill: parent
-      spacing: Style.space(6)
 
       // ---- Header Bar ----
-      RowLayout {
-        Layout.fillWidth: true
-        spacing: Style.space(6)
+      Item {
+        id: headerBar
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: Math.max(Style.space(28), headerBtns.implicitHeight)
 
         Text {
           textFormat: Text.PlainText
+          renderType: Text.NativeRendering
           text: strings.t("header.title")
           color: root.accentColor
           font.family: root.contentFontFamily
           font.pixelSize: Style.font.subtitle
           font.bold: true
-          Layout.fillWidth: true
+          anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
         }
 
         Row {
-          spacing: Style.space(3)
+          id: headerBtns
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: Style.space(4)
 
           Button {
             text: "⚡ " + strings.t("header.quick")
@@ -532,8 +539,13 @@ Panel {
 
       // ---- Case Transform Strip (AA) ----
       Row {
+        id: caseStrip
         visible: root.caseMenuOpen
-        Layout.fillWidth: true
+        anchors.top: headerBar.bottom
+        anchors.topMargin: visible ? Style.space(6) : 0
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: visible ? implicitHeight : 0
         spacing: Style.space(4)
 
         Button {
@@ -579,21 +591,28 @@ Panel {
       }
 
       // ---- Multi-Tab Bar ----
-      RowLayout {
-        Layout.fillWidth: true
-        Layout.preferredHeight: Style.space(28)
-        spacing: Style.space(4)
+      Item {
+        id: tabBar
+        anchors.top: caseStrip.bottom
+        anchors.topMargin: Style.space(6)
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: Style.space(28)
 
         Flickable {
-          Layout.fillWidth: true
-          Layout.fillHeight: true
+          id: tabsFlick
+          anchors.left: parent.left
+          anchors.right: addTabBtn.left
+          anchors.rightMargin: Style.space(4)
+          anchors.top: parent.top
+          anchors.bottom: parent.bottom
           contentWidth: tabsRow.implicitWidth
           clip: true
           interactive: contentWidth > width
 
           Row {
             id: tabsRow
-            height: parent.height
+            height: tabsFlick.height
             spacing: Style.space(4)
 
             Repeater {
@@ -605,10 +624,10 @@ Panel {
                 readonly property bool isActive: modelData.id === root.activeTabId
                 readonly property bool isRenaming: modelData.id === root.renamingTabId
 
-                height: parent.height
+                height: tabsRow.height
                 width: isRenaming
                   ? Style.space(115)
-                  : Math.min(Style.space(150), tabLabel.implicitWidth + (root.tabs.length > 1 ? Style.space(32) : Style.space(18)))
+                  : Math.max(Style.space(76), Math.min(Style.space(150), tabLabel.implicitWidth + (root.tabs.length > 1 ? Style.space(34) : Style.space(20))))
                 radius: Math.min(4, Style.cornerRadius)
                 color: isActive ? Util.alpha(root.accentColor, 0.16) : Util.alpha(root.contentForeground, 0.05)
                 border.width: Style.spacing.hairline
@@ -632,6 +651,7 @@ Panel {
                   id: tabLabel
                   visible: !tabItem.isRenaming
                   textFormat: Text.PlainText
+                  renderType: Text.NativeRendering
                   text: tabItem.modelData.title
                   color: tabItem.isActive ? root.contentForeground : root.contentMuted
                   font.family: root.contentFontFamily
@@ -670,6 +690,7 @@ Panel {
                   id: closeTabBtn
                   visible: !tabItem.isRenaming && root.tabs.length > 1
                   textFormat: Text.PlainText
+                  renderType: Text.NativeRendering
                   text: "×"
                   color: closeMouse.containsMouse ? root.urgentColor : root.contentMuted
                   font.pixelSize: Style.font.body
@@ -692,6 +713,9 @@ Panel {
         }
 
         PanelActionButton {
+          id: addTabBtn
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
           iconText: "󰐕"
           tooltipText: strings.t("tab.add")
           foreground: root.accentColor
@@ -701,35 +725,45 @@ Panel {
 
       // ---- Inline Close-Tab Confirmation ----
       Rectangle {
+        id: confirmBar
         visible: root.pendingCloseTabId !== ""
-        Layout.fillWidth: true
-        Layout.preferredHeight: Style.space(30)
+        anchors.top: tabBar.bottom
+        anchors.topMargin: visible ? Style.space(6) : 0
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: visible ? Style.space(30) : 0
         radius: Math.min(4, Style.cornerRadius)
         color: Util.alpha(root.urgentColor, 0.14)
         border.width: Style.spacing.hairline
         border.color: Util.alpha(root.urgentColor, 0.45)
 
-        RowLayout {
-          anchors.fill: parent
-          anchors.leftMargin: Style.space(8)
-          anchors.rightMargin: Style.space(6)
-          spacing: Style.space(6)
-
-          Text {
-            textFormat: Text.PlainText
-            text: {
-              var name = ""
-              for (var i = 0; i < root.tabs.length; i++) {
-                if (root.tabs[i].id === root.pendingCloseTabId) { name = root.tabs[i].title; break }
-              }
-              return strings.t("tab.closeConfirm").arg(name)
+        Text {
+          textFormat: Text.PlainText
+          renderType: Text.NativeRendering
+          text: {
+            var name = ""
+            for (var i = 0; i < root.tabs.length; i++) {
+              if (root.tabs[i].id === root.pendingCloseTabId) { name = root.tabs[i].title; break }
             }
-            color: root.contentForeground
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.caption
-            Layout.fillWidth: true
-            elide: Text.ElideRight
+            return strings.t("tab.closeConfirm").arg(name)
           }
+          color: root.contentForeground
+          font.family: root.contentFontFamily
+          font.pixelSize: Style.font.caption
+          anchors.left: parent.left
+          anchors.leftMargin: Style.space(8)
+          anchors.right: confirmBtns.left
+          anchors.rightMargin: Style.space(6)
+          anchors.verticalCenter: parent.verticalCenter
+          elide: Text.ElideRight
+        }
+
+        Row {
+          id: confirmBtns
+          anchors.right: parent.right
+          anchors.rightMargin: Style.space(6)
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: Style.space(4)
 
           Button {
             text: strings.t("action.cancel")
@@ -755,14 +789,21 @@ Panel {
       }
 
       // ---- Inline Find Bar (Ctrl+F) ----
-      RowLayout {
+      Item {
+        id: findBar
         visible: root.findOpen
-        Layout.fillWidth: true
-        spacing: Style.space(4)
+        anchors.top: confirmBar.bottom
+        anchors.topMargin: visible ? Style.space(6) : 0
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: visible ? Math.max(Style.space(28), findField.implicitHeight) : 0
 
         TextField {
           id: findField
-          Layout.fillWidth: true
+          anchors.left: parent.left
+          anchors.right: findBtns.left
+          anchors.rightMargin: Style.space(4)
+          anchors.verticalCenter: parent.verticalCenter
           placeholderText: strings.t("find.placeholder")
           font.pixelSize: Style.font.caption
           verticalPadding: Style.space(3)
@@ -773,6 +814,9 @@ Panel {
         }
 
         Row {
+          id: findBtns
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
           spacing: Style.space(3)
 
           Button {
@@ -818,8 +862,13 @@ Panel {
 
       // ---- Main Editor + Windows-Style Left Margin Gutter ----
       Rectangle {
-        Layout.fillWidth: true
-        Layout.fillHeight: true
+        id: editorBox
+        anchors.top: findBar.bottom
+        anchors.topMargin: Style.space(6)
+        anchors.bottom: statusBar.top
+        anchors.bottomMargin: Style.space(6)
+        anchors.left: parent.left
+        anchors.right: parent.right
         radius: Math.min(6, Style.cornerRadius)
         color: Util.alpha(Commons.Color.background, 0.72)
         border.width: Style.spacing.hairline
@@ -832,7 +881,7 @@ Panel {
           // Left Selection Gutter (hover shows ↗; click selects entire line)
           Item {
             id: gutterClip
-            width: Style.space(44)
+            width: Style.space(48)
             height: parent.height
             clip: true
 
@@ -862,20 +911,21 @@ Panel {
                 readonly property bool isHot: root.hoveredGutterLine === lineIdx
 
                 x: 0
-                y: modelData.y - editorFlick.contentY + editor.topPadding
+                y: modelData.y - editorFlick.contentY
                 width: gutterClip.width - Style.spacing.hairline
                 height: modelData.height
                 color: (isSel || isHot) ? Util.alpha(root.accentColor, isSel ? 0.24 : 0.14) : "transparent"
 
                 Text {
                   textFormat: Text.PlainText
+                  renderType: Text.NativeRendering
                   text: gutterRow.isHot ? "↗ " + (gutterRow.lineIdx + 1) : String(gutterRow.lineIdx + 1)
                   color: (gutterRow.isSel || gutterRow.isHot) ? root.accentColor : root.contentMuted
                   font.family: root.monoFontFamily
                   font.pixelSize: Math.max(9, root.fontSize - 2)
                   font.bold: gutterRow.isSel || gutterRow.isHot
                   anchors.right: parent.right
-                  anchors.rightMargin: Style.space(5)
+                  anchors.rightMargin: Style.space(6)
                   anchors.top: parent.top
                 }
               }
@@ -934,27 +984,29 @@ Panel {
             id: editorFlick
             width: parent.width - gutterClip.width
             height: parent.height
-            contentWidth: root.wordWrap ? width : Math.max(width, editor.implicitWidth + Style.space(16))
-            contentHeight: Math.max(height, editor.implicitHeight + Style.space(16))
+            contentWidth: root.wordWrap ? width : Math.max(width, editor.contentWidth + Style.space(20))
+            contentHeight: Math.max(height, editor.contentHeight + Style.space(20))
             clip: true
             boundsBehavior: Flickable.StopAtBounds
 
             TextEdit {
               id: editor
-              width: root.wordWrap ? editorFlick.width : Math.max(editorFlick.width, implicitWidth + Style.space(16))
-              height: Math.max(editorFlick.height, implicitHeight + Style.space(16))
+              width: root.wordWrap ? editorFlick.width : Math.max(editorFlick.width, contentWidth + Style.space(20))
+              height: Math.max(editorFlick.height, contentHeight + Style.space(20))
               padding: Style.space(8)
               color: root.contentForeground
               selectionColor: Util.alpha(root.accentColor, 0.35)
               selectedTextColor: root.contentForeground
               font.family: root.monoFontFamily
               font.pixelSize: root.fontSize
+              renderType: TextEdit.NativeRendering
               wrapMode: root.wordWrap ? TextEdit.Wrap : TextEdit.NoWrap
               selectByMouse: true
               focus: true
 
               Text {
                 textFormat: Text.PlainText
+                renderType: Text.NativeRendering
                 visible: editor.text.length === 0
                 text: strings.t("editor.placeholder")
                 color: root.contentMuted
@@ -1033,6 +1085,7 @@ Panel {
           Text {
             id: toastLabel
             textFormat: Text.PlainText
+            renderType: Text.NativeRendering
             anchors.centerIn: parent
             text: root.toastText
             color: root.accentColor
@@ -1044,39 +1097,52 @@ Panel {
       }
 
       // ---- Bottom Status Bar ----
-      RowLayout {
-        Layout.fillWidth: true
-        spacing: Style.space(6)
-
-        Text {
-          textFormat: Text.PlainText
-          text: strings.t("status.lineCol").arg(root.cursorLine).arg(root.cursorCol)
-          color: root.contentMuted
-          font.family: root.contentFontFamily
-          font.pixelSize: Style.font.caption
-        }
-
-        Text {
-          visible: root.selectionCount > 0
-          textFormat: Text.PlainText
-          text: "· " + strings.t("status.selected").arg(root.selectionCount)
-          color: root.accentColor
-          font.family: root.contentFontFamily
-          font.pixelSize: Style.font.caption
-          font.bold: true
-        }
-
-        Text {
-          textFormat: Text.PlainText
-          text: "· " + strings.tn("status.lines", root.totalLineCount).arg(root.totalLineCount)
-          color: root.contentMuted
-          font.family: root.contentFontFamily
-          font.pixelSize: Style.font.caption
-        }
-
-        Item { Layout.fillWidth: true }
+      Item {
+        id: statusBar
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: Math.max(Style.space(22), statusRight.implicitHeight)
 
         Row {
+          anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: Style.space(6)
+
+          Text {
+            textFormat: Text.PlainText
+            renderType: Text.NativeRendering
+            text: strings.t("status.lineCol").arg(root.cursorLine).arg(root.cursorCol)
+            color: root.contentMuted
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.caption
+          }
+
+          Text {
+            visible: root.selectionCount > 0
+            textFormat: Text.PlainText
+            renderType: Text.NativeRendering
+            text: "· " + strings.t("status.selected").arg(root.selectionCount)
+            color: root.accentColor
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.caption
+            font.bold: true
+          }
+
+          Text {
+            textFormat: Text.PlainText
+            renderType: Text.NativeRendering
+            text: "· " + strings.tn("status.lines", root.totalLineCount).arg(root.totalLineCount)
+            color: root.contentMuted
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.caption
+          }
+        }
+
+        Row {
+          id: statusRight
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
           spacing: Style.space(4)
 
           Button {
@@ -1125,6 +1191,7 @@ Panel {
 
           Text {
             textFormat: Text.PlainText
+            renderType: Text.NativeRendering
             text: root.dirtySave ? strings.t("status.saving") : strings.t("status.saved")
             color: root.dirtySave ? root.accentColor : Commons.Color.accent
             font.family: root.contentFontFamily
